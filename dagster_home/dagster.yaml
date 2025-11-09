@@ -1,0 +1,6 @@
+﻿telemetry:
+  enabled: false
+
+scheduler:
+  module: dagster._core.scheduler
+  class: DagsterDaemonScheduler
