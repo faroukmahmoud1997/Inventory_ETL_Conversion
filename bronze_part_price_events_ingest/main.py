@@ -13,11 +13,15 @@ from config import (
     SparkConfig,
     JobSettings,
     ensure_directory,
+    LOG_BASE_DIR,
 )
 
 # -----------------------------------------------------------------------------
 # Logging setup
 # -----------------------------------------------------------------------------
+LOG_DIR = ensure_directory(LOG_BASE_DIR / "bronze_part_price_events_ingest")
+LOG_FILE = LOG_DIR / "bronze_part_price_events_ingest.log"
+
 logger = logging.getLogger("bronze_part_price_events_ingest")
 logger.setLevel(logging.INFO)
 
@@ -26,7 +30,7 @@ console_formatter = logging.Formatter("[%(asctime)s] [%(levelname)s] %(message)s
 console_handler.setFormatter(console_formatter)
 logger.addHandler(console_handler)
 
-file_handler = logging.FileHandler("bronze_part_price_events_ingest.log", encoding="utf-8")
+file_handler = logging.FileHandler(str(LOG_FILE), encoding="utf-8")
 file_handler.setFormatter(console_formatter)
 logger.addHandler(file_handler)
 
@@ -44,7 +48,7 @@ def augment_data(df: DataFrame, source_system: str, run_id: str = None) -> DataF
         .withColumn("source_system", lit(source_system)) \
         .withColumn("run_id", lit(run_id if run_id else ""))
 
-    logger.info("🧩 Data augmentation complete.")
+    logger.info("[AUGMENT] Data augmentation complete.")
     return df
 
 
@@ -77,7 +81,7 @@ def normalize_column_names(df: DataFrame) -> DataFrame:
         if old_name in df.columns:
             df = df.withColumnRenamed(old_name, new_name)
 
-    logger.info("✅ Column names normalized.")
+    logger.info("[OK] Column names normalized.")
     return df
 
 
@@ -86,18 +90,18 @@ def normalize_column_names(df: DataFrame) -> DataFrame:
 # -----------------------------------------------------------------------------
 def main():
     try:
-        logger.info("🚀 Starting bronze_part_price_events_ingest Job...")
+        logger.info("[START] Starting bronze_part_price_events_ingest Job...")
 
         # --- Step 1: Detect paths dynamically ---
         current_dir = os.path.dirname(os.path.abspath(__file__))
         jobs_root = os.path.abspath(os.path.join(current_dir, os.pardir))
-        logger.info(f"📁 Root Jobs path detected: {jobs_root}")
+        logger.info(f"[PATH] Root Jobs path detected: {jobs_root}")
 
         # Path to input CSV (inside this job folder)
         input_file_path = os.path.join(current_dir, "parts_history.csv")
 
         if not os.path.exists(input_file_path):
-            raise FileNotFoundError(f"❌ CSV file not found at: {input_file_path}")
+            raise FileNotFoundError(f"[ERROR] CSV file not found at: {input_file_path}")
 
         # --- Step 2: Initialize Spark session ---
         spark_builder = SparkSession.builder \
@@ -114,16 +118,16 @@ def main():
         raw_df = spark.read.option("header", "true").csv(input_file_path, inferSchema=True)
 
         if raw_df.count() == 0:
-            logger.warning("⚠️ No data found in the input file.")
+            logger.warning("[WARNING] No data found in the input file.")
             return
 
-        logger.info("📊 Initial schema:")
+        logger.info("[SCHEMA] Initial schema:")
         raw_df.printSchema()
 
         # --- Step 4: Normalize column names ---
         normalized_df = normalize_column_names(raw_df)
 
-        logger.info("✅ Normalized schema:")
+        logger.info("[SCHEMA] Normalized schema:")
         normalized_df.printSchema()
 
         # --- Step 5: Convert 'last_checked_date' to timestamp and extract year/month ---
@@ -147,8 +151,8 @@ def main():
             .mode("overwrite") \
             .parquet(output_dir)
 
-        logger.info("✅ Job completed successfully! Data saved as Parquet.")
-        logger.info(f"💾 Saved in directory: {output_dir}")
+        logger.info("[OK] Job completed successfully! Data saved as Parquet.")
+        logger.info(f"[OUTPUT] Saved in directory: {output_dir}")
 
         # Stop the Spark session
         spark.stop()

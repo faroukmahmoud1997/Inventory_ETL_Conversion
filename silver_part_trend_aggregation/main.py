@@ -13,14 +13,16 @@ from config import (
     SILVER_PART_PRICE_EVENTS_CLEANSED_OUTPUT,
     SILVER_PART_TREND_AGGREGATED_OUTPUT,
     SILVER_PARTS_ENRICHED_OUTPUT,
+    LOG_BASE_DIR,
 )
 from common_utils import create_spark_session
 
 # =========================
 # Logging Configuration
 # =========================
-# Log to current job directory
-LOG_FILE = "silver_part_trend_aggregation.log"
+# Use centralized logging directory
+LOG_DIR = ensure_directory(LOG_BASE_DIR / "silver_part_trend_aggregation")
+LOG_FILE = LOG_DIR / "silver_part_trend_aggregation.log"
 
 logger = logging.getLogger("silver_part_trend_aggregation")
 logger.setLevel(logging.INFO)

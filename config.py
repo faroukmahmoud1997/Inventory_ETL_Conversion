@@ -55,7 +55,8 @@ DAGSTER_PROJECT_DIR = PROJECT_ROOT / "dagster_project"
 
 # Base output directory for Parquet files
 # Can be overridden with ETL_OUTPUT_DIR environment variable
-OUTPUT_BASE_DIR = Path(os.getenv("ETL_OUTPUT_DIR", "D:/ETL_Parquet_Output"))
+# Default: repo_root/data/parquet (cross-platform)
+OUTPUT_BASE_DIR = Path(os.getenv("ETL_OUTPUT_DIR", str(PROJECT_ROOT / "data" / "parquet")))
 
 # Bronze layer outputs
 BRONZE_PART_INGEST_OUTPUT = OUTPUT_BASE_DIR / "bronze_part_ingest"
@@ -74,7 +75,9 @@ SILVER_PART_TREND_AGGREGATED_OUTPUT = OUTPUT_BASE_DIR / "silver_part_trend_aggre
 SILVER_PARTS_ENRICHED_OUTPUT = OUTPUT_BASE_DIR / "parts_enriched"
 
 # Log directory
-LOG_BASE_DIR = Path(os.getenv("ETL_LOG_DIR", "D:/Inventory_ETL"))
+# Can be overridden with ETL_LOG_DIR environment variable
+# Default: repo_root/logs (cross-platform)
+LOG_BASE_DIR = Path(os.getenv("ETL_LOG_DIR", str(PROJECT_ROOT / "logs")))
 
 # =============================================================================
 # PostgreSQL Configuration
@@ -125,7 +128,8 @@ class SparkConfig:
 
     # PostgreSQL JDBC driver path
     # Can be overridden with POSTGRES_JDBC_JAR environment variable
-    POSTGRES_JDBC_JAR = Path(os.getenv("POSTGRES_JDBC_JAR", "D:/libs/postgresql-42.7.7.jar"))
+    # Default: repo_root/libs/postgresql-42.7.7.jar (cross-platform)
+    POSTGRES_JDBC_JAR = Path(os.getenv("POSTGRES_JDBC_JAR", str(PROJECT_ROOT / "libs" / "postgresql-42.7.7.jar")))
 
     # Master configuration
     MASTER = os.getenv("SPARK_MASTER", "local[*]")

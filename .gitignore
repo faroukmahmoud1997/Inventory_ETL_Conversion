@@ -47,6 +47,9 @@ dagster_home/logs/
 # ETL outputs
 *.parquet
 *.log
+data/
+logs/
+libs/
 
 # User-specific setup scripts (contain local paths)
 activate_env.ps1

@@ -25,6 +25,9 @@ def create_spark_session(app_name: str, include_jdbc: bool = False) -> SparkSess
 
     Returns:
         Configured SparkSession
+
+    Raises:
+        FileNotFoundError: If JDBC driver is required but not found
     """
     spark_builder = SparkSession.builder \
         .appName(app_name) \
@@ -32,6 +35,14 @@ def create_spark_session(app_name: str, include_jdbc: bool = False) -> SparkSess
 
     # Apply appropriate config based on job type
     if include_jdbc:
+        # Validate JDBC jar exists before configuring Spark
+        jar_path = SparkConfig.POSTGRES_JDBC_JAR
+        if not jar_path.exists():
+            raise FileNotFoundError(
+                f"PostgreSQL JDBC driver not found at: {jar_path}\n"
+                f"Please download from: https://jdbc.postgresql.org/download/\n"
+                f"Or set POSTGRES_JDBC_JAR in .env file"
+            )
         config_dict = SparkConfig.get_jdbc_config()
     else:
         config_dict = SparkConfig.get_common_config()
@@ -40,6 +51,28 @@ def create_spark_session(app_name: str, include_jdbc: bool = False) -> SparkSess
         spark_builder = spark_builder.config(key, value)
 
     return spark_builder.getOrCreate()
+
+
+def df_is_empty(df: DataFrame) -> bool:
+    """
+    Check if a DataFrame is empty in a Python 3.13-compatible way.
+
+    Avoids df.rdd.isEmpty() which can cause Python worker crashes with Python 3.13.
+    Prefers DataFrame.isEmpty() (Spark 3.3+) or falls back to limit(1).count() == 0.
+
+    Args:
+        df: The DataFrame to check
+
+    Returns:
+        True if the DataFrame is empty, False otherwise
+    """
+    try:
+        # Spark 3.3+ has built-in isEmpty()
+        return df.isEmpty()
+    except AttributeError:
+        # Fallback for older Spark versions
+        # Using limit(1).count() is more efficient than full count()
+        return df.limit(1).count() == 0
 
 
 def augment_dataframe(df: DataFrame, source_system: str = None, run_id: str = None) -> DataFrame:

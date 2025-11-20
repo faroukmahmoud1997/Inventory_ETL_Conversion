@@ -13,11 +13,15 @@ from config import (
     SparkConfig,
     JobSettings,
     ensure_directory,
+    LOG_BASE_DIR,
 )
 
 # -----------------------------------------------------------------------------
 # Logging setup
 # -----------------------------------------------------------------------------
+LOG_DIR = ensure_directory(LOG_BASE_DIR / "bronze_part_ingest")
+LOG_FILE = LOG_DIR / "bronze_part_ingest.log"
+
 logger = logging.getLogger("bronze_part_ingest")
 logger.setLevel(logging.INFO)
 
@@ -26,7 +30,7 @@ console_formatter = logging.Formatter("[%(asctime)s] [%(levelname)s] %(message)s
 console_handler.setFormatter(console_formatter)
 logger.addHandler(console_handler)
 
-file_handler = logging.FileHandler("bronze_part_ingest.log", encoding="utf-8")
+file_handler = logging.FileHandler(str(LOG_FILE), encoding="utf-8")
 file_handler.setFormatter(console_formatter)
 logger.addHandler(file_handler)
 
@@ -45,7 +49,7 @@ def augment_data(df, source_system: str, run_id: str = None):
            .withColumn("source_system", lit(source_system)) \
            .withColumn("run_id", lit(run_id if run_id else ""))
 
-    logger.info("🧩 Data augmentation complete.")
+    logger.info("[AUGMENT] Data augmentation complete.")
     return df
 
 # -----------------------------------------------------------------------------
@@ -53,11 +57,11 @@ def augment_data(df, source_system: str, run_id: str = None):
 # -----------------------------------------------------------------------------
 def main():
     try:
-        logger.info("🚀 Starting Bronze Part Ingest Job...")
+        logger.info("[START] Starting Bronze Part Ingest Job...")
 
         current_dir = os.path.dirname(os.path.abspath(__file__))
         input_file_path = os.path.join(current_dir, "Ti-Profile.csv")
-        logger.info(f"📥 Reading CSV file: {input_file_path}")
+        logger.info(f"[INPUT] Reading CSV file: {input_file_path}")
 
         # Step 1: Initialize Spark session with the local file system configuration
         spark_builder = SparkSession.builder \
@@ -73,7 +77,7 @@ def main():
         # Step 2: Read CSV as DataFrame directly
         raw_df = spark.read.option("header", "true").csv(input_file_path, inferSchema=True)
 
-        logger.info("📊 Initial schema:")
+        logger.info("[SCHEMA] Initial schema:")
         raw_df.printSchema()
 
         # Step 3: Rename the columns (same as in the original code)
@@ -90,10 +94,10 @@ def main():
         existing_columns_to_drop = [col for col in columns_to_drop if col in raw_df.columns]
 
         if existing_columns_to_drop:
-            logger.info(f"🧹 Dropping columns: {existing_columns_to_drop}")
+            logger.info(f"[CLEAN] Dropping columns: {existing_columns_to_drop}")
             raw_df = raw_df.drop(*existing_columns_to_drop)
         else:
-            logger.info("✅ No columns col20-col40 found to drop")
+            logger.info("[OK] No columns col20-col40 found to drop")
 
         # Step 5: Data augmentation
         raw_df = augment_data(raw_df, source_system=JobSettings.SOURCE_SYSTEM)
@@ -107,8 +111,8 @@ def main():
             .format("parquet") \
             .save(str(output_dir))
 
-        logger.info("✅ Job completed successfully! Data saved as Parquet.")
-        logger.info(f"💾 Saved in directory: {output_dir}")
+        logger.info("[OK] Job completed successfully! Data saved as Parquet.")
+        logger.info(f"[OUTPUT] Saved in directory: {output_dir}")
 
         # Stop the Spark session
         spark.stop()
