@@ -6,6 +6,16 @@ from datetime import datetime
 from pathlib import Path
 from pyspark.sql import SparkSession, functions as F, Window
 
+# Add project root to path to import config
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from config import (
+    ensure_directory,
+    SILVER_PART_PRICE_EVENTS_CLEANSED_OUTPUT,
+    SILVER_COMMODITY_TREND_AGGREGATED_OUTPUT,
+    SILVER_PARTS_ENRICHED_OUTPUT,
+)
+from common_utils import create_spark_session
+
 # =========================
 # Logging Configuration
 # =========================
@@ -26,11 +36,11 @@ logger.addHandler(file_handler)
 # Config
 # =========================
 JOBS_ROOT = Path.cwd().parent
-PRICE_EVENTS_PATH = r"D:/ETL_Parquet_Output/price_events_cleaned"
-PARTS_PATH = r"D:/ETL_Parquet_Output/parts_enriched"
+PRICE_EVENTS_PATH = str(SILVER_PART_PRICE_EVENTS_CLEANSED_OUTPUT)
+PARTS_PATH = str(SILVER_PARTS_ENRICHED_OUTPUT)
 
-WEEKLY_OUTPUT_PATH = r"D:/ETL_Parquet_Output/commodity_trends_weekly"
-MONTHLY_OUTPUT_PATH = r"D:/ETL_Parquet_Output/commodity_trends_monthly"
+WEEKLY_OUTPUT_PATH = str(SILVER_COMMODITY_TREND_AGGREGATED_OUTPUT / "weekly")
+MONTHLY_OUTPUT_PATH = str(SILVER_COMMODITY_TREND_AGGREGATED_OUTPUT / "monthly")
 
 SOURCE_SYSTEM = "silver_price_events"
 RUN_ID = "latest"
@@ -179,11 +189,7 @@ def apply_smoothing(df, time_col):
 def main():
     spark = None
     try:
-        spark = (SparkSession.builder
-                 .appName("silver_commodity_trend_aggregation")
-                 .master("local[*]")
-                 .config("spark.sql.session.timeZone", "UTC")
-                 .getOrCreate())
+        spark = create_spark_session("silver_commodity_trend_aggregation")
 
         logger.info("Starting job: silver_commodity_trend_aggregation")
 
@@ -203,12 +209,14 @@ def main():
         weekly_df = create_weekly_aggregations(validated_df)
         weekly_smoothed = apply_smoothing(weekly_df, "week")
         weekly_augmented = augment_data(weekly_smoothed, SOURCE_SYSTEM, RUN_ID)
+        ensure_directory(SILVER_COMMODITY_TREND_AGGREGATED_OUTPUT / "weekly")
         weekly_augmented.write.mode(WRITE_MODE).parquet(WEEKLY_OUTPUT_PATH)
         logger.info(f"Weekly data written to {WEEKLY_OUTPUT_PATH}")
 
         monthly_df = create_monthly_aggregations(validated_df)
         monthly_smoothed = apply_smoothing(monthly_df, "month")
         monthly_augmented = augment_data(monthly_smoothed, SOURCE_SYSTEM, RUN_ID)
+        ensure_directory(SILVER_COMMODITY_TREND_AGGREGATED_OUTPUT / "monthly")
         monthly_augmented.write.mode(WRITE_MODE).parquet(MONTHLY_OUTPUT_PATH)
         logger.info(f"Monthly data written to {MONTHLY_OUTPUT_PATH}")
 

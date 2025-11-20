@@ -8,17 +8,28 @@ import psycopg2
 from pathlib import Path
 from pyspark.sql import SparkSession, DataFrame
 
+# Add project root to path to import config
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from config import (
+    PostgresConfig,
+    SparkConfig,
+    LOG_BASE_DIR,
+    ensure_directory,
+    SILVER_PART_DIMENSIONS_OUTPUT,
+)
+from common_utils import create_spark_session
+
 # =========================
 # Logging
 # =========================
-LOG_FILE = r"D:\Inventory_ETL\gold_dimension_load\gold_dimension_load.log"
-os.makedirs(os.path.dirname(LOG_FILE), exist_ok=True)
+LOG_DIR = ensure_directory(LOG_BASE_DIR / "gold_dimension_load")
+LOG_FILE = LOG_DIR / "gold_dimension_load.log"
 
 logger = logging.getLogger("gold_dimension_load")
 logger.setLevel(logging.INFO)
 _fmt = logging.Formatter("%(message)s")
 if not logger.handlers:
-    fh = logging.FileHandler(LOG_FILE, mode="a", encoding="utf-8")
+    fh = logging.FileHandler(str(LOG_FILE), mode="a", encoding="utf-8")
     ch = logging.StreamHandler(sys.stdout)
     fh.setFormatter(_fmt)
     ch.setFormatter(_fmt)
@@ -30,31 +41,22 @@ if not logger.handlers:
 # =========================
 # Parquet sources produced earlier by your Spark dimension builder
 DIM_SOURCES = {
-    "grade":        r"D:/ETL_Parquet_Output/dim_grade",
-    "package":      r"D:/ETL_Parquet_Output/dim_package",
-    "manufacturer": r"D:/ETL_Parquet_Output/dim_manufacturer",
-    "pl":           r"D:/ETL_Parquet_Output/dim_pl",
-    "commodity":    r"D:/ETL_Parquet_Output/dim_commodity",  # has level/parent_id as well
+    "grade":        str(SILVER_PART_DIMENSIONS_OUTPUT / "dim_grade"),
+    "package":      str(SILVER_PART_DIMENSIONS_OUTPUT / "dim_package"),
+    "manufacturer": str(SILVER_PART_DIMENSIONS_OUTPUT / "dim_manufacturer"),
+    "pl":           str(SILVER_PART_DIMENSIONS_OUTPUT / "dim_pl"),
+    "commodity":    str(SILVER_PART_DIMENSIONS_OUTPUT / "dim_commodity"),  # has level/parent_id as well
 }
 
 # PostgreSQL connection
-POSTGRES = dict(
-    host="192.168.7.35",
-    port="5432",
-    db="AWS_Inventory",
-    user="swdev",
-    password="swdev",
-)
-PG_JDBC_URL = f"jdbc:postgresql://{POSTGRES['host']}:{POSTGRES['port']}/{POSTGRES['db']}"
+POSTGRES = PostgresConfig.to_dict()
+PG_JDBC_URL = PostgresConfig.get_jdbc_url()
 PG_DRIVER = "org.postgresql.Driver"
 
 RUN_ID = "latest"                      # same convention you used
-TARGET_SCHEMA = f"run_{RUN_ID}"        # e.g., run_latest
+TARGET_SCHEMA = PostgresConfig.SCHEMA
 BATCH_SIZE = "5000"
 OVERWRITE_TRUNCATE = True              # mode=overwrite + truncate=true
-
-# Local pgJDBC JAR (your working pattern)
-PG_JAR = r"D:\libs\postgresql-42.7.7.jar"
 
 # =========================
 # Helpers
@@ -132,19 +134,8 @@ def main():
     processed = []
 
     try:
-        # Spark with your local pgJDBC JAR
-        spark = (
-            SparkSession.builder
-            .appName("gold_dimension_load")
-            .master("local[*]")
-            .config("spark.jars", PG_JAR)                    # driver + executors
-            .config("spark.driver.extraClassPath", PG_JAR)    # belt & suspenders (driver)
-            .config("spark.executor.extraClassPath", PG_JAR)  # belt & suspenders (executors)
-            .config("spark.network.timeout", "120s")
-            .config("spark.executor.heartbeatInterval", "10s")
-            .config("spark.local.dir", r"D:\spark-tmp")
-            .getOrCreate()
-        )
+        # Spark with JDBC support
+        spark = create_spark_session("gold_dimension_load", include_jdbc=True)
         # Optional sanity check: ensure the driver class is visible
         spark._jvm.java.lang.Class.forName("org.postgresql.Driver")
 

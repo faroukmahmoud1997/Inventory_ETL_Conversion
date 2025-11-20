@@ -9,6 +9,15 @@ from pyspark.sql import SparkSession, DataFrame
 from pyspark.sql import functions as F
 from pyspark.sql.window import Window
 
+# Add project root to path to import config
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from config import (
+    SILVER_PARTS_DEDUPLICATED_OUTPUT,
+    SILVER_PARTS_VALIDATED_OUTPUT,
+    ensure_directory,
+)
+from common_utils import create_spark_session
+
 # -----------------------------------------------------------------------------
 # Logging configuration
 # -----------------------------------------------------------------------------
@@ -29,8 +38,8 @@ logger.addHandler(file_handler)
 # -----------------------------------------------------------------------------
 JOB_NAME = "silver_part_validation"
 
-INPUT_DIR = r"D:/ETL_Parquet_Output/silver_parts_deduplicated"
-OUTPUT_DIR = r"D:/ETL_Parquet_Output/silver_parts_validated"
+INPUT_DIR = str(SILVER_PARTS_DEDUPLICATED_OUTPUT)
+OUTPUT_DIR = str(SILVER_PARTS_VALIDATED_OUTPUT)
 
 # For deduplication
 KEY_COL = "part_id"
@@ -157,10 +166,15 @@ def clean_string_columns(df: DataFrame, cols: list) -> DataFrame:
     return df
 
 def cast_numeric_if_exist(df: DataFrame, casts: dict) -> DataFrame:
+    """
+    Safely cast columns to numeric types, converting invalid values to NULL.
+    Uses try_cast to avoid errors on malformed data.
+    """
     for c, spark_type in casts.items():
         if c in df.columns:
             logger.info(f"Casting column to {spark_type}: {c}")
-            df = df.withColumn(c, F.col(c).cast(spark_type))
+            # Use try_cast to safely convert, invalid values become NULL
+            df = df.withColumn(c, F.expr(f"try_cast(`{c}` as {spark_type})"))
     return df
 
 # -----------------------------------------------------------------------------
@@ -169,20 +183,12 @@ def cast_numeric_if_exist(df: DataFrame, casts: dict) -> DataFrame:
 def main():
     spark = None
     try:
-        # Safer configs for local Windows runs
-        spark = (
-            SparkSession.builder
-            .appName(JOB_NAME)
-            .master("local[*]")
-            .config("spark.network.timeout", "120s")
-            .config("spark.executor.heartbeatInterval", "10s")
-            .config("spark.local.dir", r"D:\spark-tmp")  # adjust if needed
-            .getOrCreate()
-        )
+        # Use centralized Spark session configuration
+        spark = create_spark_session(JOB_NAME)
 
-        logger.info(f"🚀 Starting job: {JOB_NAME} | Spark {spark.version}")
-        logger.info(f"📁 Input directory: {INPUT_DIR}")
-        logger.info(f"💾 Output directory: {OUTPUT_DIR}")
+        logger.info(f"[START] Starting job: {JOB_NAME} | Spark {spark.version}")
+        logger.info(f"[INPUT] Input directory: {INPUT_DIR}")
+        logger.info(f"[OUTPUT] Output directory: {OUTPUT_DIR}")
 
         if not os.path.exists(INPUT_DIR):
             raise FileNotFoundError(f"Input folder not found at: {INPUT_DIR}")
@@ -193,7 +199,7 @@ def main():
             logger.warning("No data found in silver_parts_deduplicated.")
             return
 
-        logger.info("📊 Initial schema:")
+        logger.info("[SCHEMA] Initial schema:")
         df.printSchema()
 
         # Duplicate analysis
@@ -219,12 +225,12 @@ def main():
         df = cast_numeric_if_exist(df, NUMERIC_CASTS)
 
         # Write out
-        os.makedirs(OUTPUT_DIR, exist_ok=True)
+        ensure_directory(SILVER_PARTS_VALIDATED_OUTPUT)
         (df.write
            .mode("overwrite")
            .parquet(OUTPUT_DIR))
 
-        logger.info("✅ Job completed successfully!")
+        logger.info("[OK] Job completed successfully!")
         logger.info(f"Validated data saved to: {OUTPUT_DIR}")
 
     except Exception as e:
@@ -233,7 +239,7 @@ def main():
     finally:
         if spark is not None:
             spark.stop()
-        logger.info("🏁 Job finished.")
+        logger.info("[DONE] Job finished.")
 
 if __name__ == "__main__":
     main()

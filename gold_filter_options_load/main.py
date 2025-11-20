@@ -7,17 +7,28 @@ import psycopg2
 from pathlib import Path
 from pyspark.sql import SparkSession, DataFrame
 
+# Add project root to path to import config
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from config import (
+    PostgresConfig,
+    SparkConfig,
+    LOG_BASE_DIR,
+    ensure_directory,
+    SILVER_FILTER_OPTIONS_OUTPUT,
+)
+from common_utils import create_spark_session
+
 # =========================
 # Logging
 # =========================
-LOG_FILE = r"D:\Inventory_ETL\gold_filter_options_load\gold_filter_options_load.log"
-os.makedirs(os.path.dirname(LOG_FILE), exist_ok=True)
+LOG_DIR = ensure_directory(LOG_BASE_DIR / "gold_filter_options_load")
+LOG_FILE = LOG_DIR / "gold_filter_options_load.log"
 
 logger = logging.getLogger("gold_filter_options_load")
 logger.setLevel(logging.INFO)
 _fmt = logging.Formatter("%(message)s")
 if not logger.handlers:
-    fh = logging.FileHandler(LOG_FILE, mode="a", encoding="utf-8")
+    fh = logging.FileHandler(str(LOG_FILE), mode="a", encoding="utf-8")
     ch = logging.StreamHandler(sys.stdout)
     fh.setFormatter(_fmt)
     ch.setFormatter(_fmt)
@@ -27,26 +38,18 @@ if not logger.handlers:
 # =========================
 # Config
 # =========================
-SOURCE_PATH = r"D:/ETL_Parquet_Output/filter_options"
+SOURCE_PATH = str(SILVER_FILTER_OPTIONS_OUTPUT)
 
-POSTGRES = dict(
-    host="192.168.7.35",
-    port="5432",
-    db="AWS_Inventory",
-    user="swdev",
-    password="swdev",
-)
-PG_JDBC_URL = f"jdbc:postgresql://{POSTGRES['host']}:{POSTGRES['port']}/{POSTGRES['db']}"
+POSTGRES = PostgresConfig.to_dict()
+PG_JDBC_URL = PostgresConfig.get_jdbc_url()
 PG_DRIVER = "org.postgresql.Driver"
 
 RUN_ID = "latest"
-TARGET_SCHEMA = f"run_{RUN_ID}"
+TARGET_SCHEMA = PostgresConfig.SCHEMA
 TARGET_TABLE = "filter_options"
 
 BATCH_SIZE = "5000"
 OVERWRITE_TRUNCATE = True
-
-PG_JAR = r"D:\libs\postgresql-42.7.7.jar"
 
 # =========================
 # Helpers
@@ -124,18 +127,7 @@ def write_to_postgres(df: DataFrame, schema_name: str, table_name: str):
 def main():
     spark = None
     try:
-        spark = (
-            SparkSession.builder
-            .appName("gold_filter_options_load")
-            .master("local[*]")
-            .config("spark.jars", PG_JAR)
-            .config("spark.driver.extraClassPath", PG_JAR)
-            .config("spark.executor.extraClassPath", PG_JAR)
-            .config("spark.network.timeout", "120s")
-            .config("spark.executor.heartbeatInterval", "10s")
-            .config("spark.local.dir", r"D:\spark-tmp")
-            .getOrCreate()
-        )
+        spark = create_spark_session("gold_filter_options_load", include_jdbc=True)
 
         spark._jvm.java.lang.Class.forName("org.postgresql.Driver")
 

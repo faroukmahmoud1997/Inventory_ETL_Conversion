@@ -1,6 +1,9 @@
 import os
 import sys
 
+# Add project root to path to import config
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 from dagster import (
     job,
     op,
@@ -13,6 +16,26 @@ from dagster import (
     DefaultScheduleStatus,
 )
 import subprocess
+from config import (
+    get_job_script_path,
+    BRONZE_PART_INGEST_DIR,
+    BRONZE_PART_PRICE_EVENTS_INGEST_DIR,
+    SILVER_PART_DEDUPLICATION_DIR,
+    SILVER_PART_VALIDATION_DIR,
+    SILVER_PART_PRICE_EVENTS_DEDUPLICATION_DIR,
+    SILVER_PART_DIMENSIONS_CREATION_DIR,
+    SILVER_PART_PRICE_EVENTS_CLEANSE_DIR,
+    SILVER_HOT_TREND_AGGREGATION_DIR,
+    SILVER_FILTER_OPTIONS_CREATION_DIR,
+    SILVER_COMMODITY_TREND_AGGREGATION_DIR,
+    SILVER_PART_TREND_AGGREGATION_DIR,
+    GOLD_COMMODITY_TREND_LOAD_DIR,
+    GOLD_DIMENSION_LOAD_DIR,
+    GOLD_FILTER_OPTIONS_LOAD_DIR,
+    GOLD_PART_LOAD_DIR,
+    GOLD_PART_TREND_LOAD_DIR,
+    JobSettings,
+)
 
 
 # ----------------------------------------------------------------------------
@@ -42,7 +65,7 @@ def run_script(path: str):
 # 1️⃣ Bronze Layer
 # ----------------------------------------------------------------------------
 @op
-def bronze_part_ingest_op(): run_script("D:\\Projects\\Inventory_ETL\\bronze_part_ingest\\main.py")
+def bronze_part_ingest_op(): run_script(get_job_script_path(BRONZE_PART_INGEST_DIR))
 
 @job(name="01_bronze_part_ingest_job")
 def bronze_part_ingest_job():
@@ -50,7 +73,7 @@ def bronze_part_ingest_job():
 
 
 @op
-def bronze_part_price_events_ingest_op(): run_script("D:\\Projects\\Inventory_ETL\\bronze_part_price_events_ingest\\main.py")
+def bronze_part_price_events_ingest_op(): run_script(get_job_script_path(BRONZE_PART_PRICE_EVENTS_INGEST_DIR))
 
 @job(name="02_bronze_part_price_events_ingest_job")
 def bronze_part_price_events_ingest_job():
@@ -61,7 +84,7 @@ def bronze_part_price_events_ingest_job():
 # 2️⃣ Silver Layer
 # ----------------------------------------------------------------------------
 @op
-def silver_part_deduplication_op(): run_script("D:\\Projects\\Inventory_ETL\\silver_part_deduplication\\main.py")
+def silver_part_deduplication_op(): run_script(get_job_script_path(SILVER_PART_DEDUPLICATION_DIR))
 
 @job(name="03_silver_part_deduplication_job")
 def silver_part_deduplication_job():
@@ -69,7 +92,7 @@ def silver_part_deduplication_job():
 
 
 @op
-def silver_part_validation_op(): run_script("D:\\Projects\\Inventory_ETL\\silver_part_validation\\main.py")
+def silver_part_validation_op(): run_script(get_job_script_path(SILVER_PART_VALIDATION_DIR))
 
 @job(name="04_silver_part_validation_job")
 def silver_part_validation_job():
@@ -77,7 +100,7 @@ def silver_part_validation_job():
 
 
 @op
-def silver_part_price_events_deduplication_op(): run_script("D:\\Projects\\Inventory_ETL\\silver_part_price_events_deduplication\\main.py")
+def silver_part_price_events_deduplication_op(): run_script(get_job_script_path(SILVER_PART_PRICE_EVENTS_DEDUPLICATION_DIR))
 
 @job(name="05_silver_part_price_events_deduplication_job")
 def silver_part_price_events_deduplication_job():
@@ -85,7 +108,7 @@ def silver_part_price_events_deduplication_job():
 
 
 @op
-def silver_part_dimensions_creation_op(): run_script("D:\\Projects\\Inventory_ETL\\silver_part_dimensions_creation\\main.py")
+def silver_part_dimensions_creation_op(): run_script(get_job_script_path(SILVER_PART_DIMENSIONS_CREATION_DIR))
 
 @job(name="06_silver_part_dimensions_creation_job")
 def silver_part_dimensions_creation_job():
@@ -93,7 +116,7 @@ def silver_part_dimensions_creation_job():
 
 
 @op
-def silver_part_price_events_cleanse_op(): run_script("D:\\Projects\\Inventory_ETL\\silver_part_price_events_cleanse\\main.py")
+def silver_part_price_events_cleanse_op(): run_script(get_job_script_path(SILVER_PART_PRICE_EVENTS_CLEANSE_DIR))
 
 @job(name="07_silver_part_price_events_cleanse_job")
 def silver_part_price_events_cleanse_job():
@@ -101,7 +124,7 @@ def silver_part_price_events_cleanse_job():
 
 
 @op
-def silver_hot_trend_aggregation_op(): run_script("D:\\Projects\\Inventory_ETL\\silver_hot_trend_aggregation\\main.py")
+def silver_hot_trend_aggregation_op(): run_script(get_job_script_path(SILVER_HOT_TREND_AGGREGATION_DIR))
 
 @job(name="08_silver_hot_trend_aggregation_job")
 def silver_hot_trend_aggregation_job():
@@ -109,7 +132,7 @@ def silver_hot_trend_aggregation_job():
 
 
 @op
-def silver_filter_options_creation_op(): run_script("D:\\Projects\\Inventory_ETL\\silver_filter_options_creation\\main.py")
+def silver_filter_options_creation_op(): run_script(get_job_script_path(SILVER_FILTER_OPTIONS_CREATION_DIR))
 
 @job(name="09_silver_filter_options_creation_job")
 def silver_filter_options_creation_job():
@@ -117,7 +140,7 @@ def silver_filter_options_creation_job():
 
 
 @op
-def silver_commodity_trend_aggregation_op(): run_script("D:\\Projects\\Inventory_ETL\\silver_commodity_trend_aggregation\\main.py")
+def silver_commodity_trend_aggregation_op(): run_script(get_job_script_path(SILVER_COMMODITY_TREND_AGGREGATION_DIR))
 
 @job(name="10_silver_commodity_trend_aggregation_job")
 def silver_commodity_trend_aggregation_job():
@@ -125,7 +148,7 @@ def silver_commodity_trend_aggregation_job():
 
 
 @op
-def silver_part_trend_aggregation_op(): run_script("D:\\Projects\\Inventory_ETL\\silver_part_trend_aggregation\\main.py")
+def silver_part_trend_aggregation_op(): run_script(get_job_script_path(SILVER_PART_TREND_AGGREGATION_DIR))
 
 @job(name="11_silver_part_trend_aggregation_job")
 def silver_part_trend_aggregation_job():
@@ -136,7 +159,7 @@ def silver_part_trend_aggregation_job():
 # 3️⃣ Gold Layer
 # ----------------------------------------------------------------------------
 @op
-def gold_commodity_trend_load_op(): run_script("D:\\Projects\\Inventory_ETL\\gold_commodity_trend_load\\main.py")
+def gold_commodity_trend_load_op(): run_script(get_job_script_path(GOLD_COMMODITY_TREND_LOAD_DIR))
 
 @job(name="12_gold_commodity_trend_load_job")
 def gold_commodity_trend_load_job():
@@ -144,7 +167,7 @@ def gold_commodity_trend_load_job():
 
 
 @op
-def gold_dimension_load_op(): run_script("D:\\Projects\\Inventory_ETL\\gold_dimension_load\\main.py")
+def gold_dimension_load_op(): run_script(get_job_script_path(GOLD_DIMENSION_LOAD_DIR))
 
 @job(name="13_gold_dimension_load_job")
 def gold_dimension_load_job():
@@ -152,7 +175,7 @@ def gold_dimension_load_job():
 
 
 @op
-def gold_filter_options_load_op(): run_script("D:\\Projects\\Inventory_ETL\\gold_filter_options_load\\main.py")
+def gold_filter_options_load_op(): run_script(get_job_script_path(GOLD_FILTER_OPTIONS_LOAD_DIR))
 
 @job(name="14_gold_filter_options_load_job")
 def gold_filter_options_load_job():
@@ -160,7 +183,7 @@ def gold_filter_options_load_job():
 
 
 @op
-def gold_part_load_op(): run_script("D:\\Projects\\Inventory_ETL\\gold_part_load\\main.py")
+def gold_part_load_op(): run_script(get_job_script_path(GOLD_PART_LOAD_DIR))
 
 @job(name="15_gold_part_load_job")
 def gold_part_load_job():
@@ -168,7 +191,7 @@ def gold_part_load_job():
 
 
 @op
-def gold_part_trend_load_op(): run_script("D:\\Projects\\Inventory_ETL\\gold_part_trend_load\\main.py")
+def gold_part_trend_load_op(): run_script(get_job_script_path(GOLD_PART_TREND_LOAD_DIR))
 
 @job(name="16_gold_part_trend_load_job")
 def gold_part_trend_load_job():
@@ -242,8 +265,8 @@ after_gold_part = make_success_sensor("15_gold_part_load_job", gold_part_trend_l
 
 daily_bronze_schedule = ScheduleDefinition(
     job=bronze_part_ingest_job,
-    cron_schedule="10 13 * * *",  # 4:00 PM Egypt time
-    execution_timezone="Africa/Cairo",
+    cron_schedule=JobSettings.SCHEDULE_CRON,
+    execution_timezone=JobSettings.SCHEDULE_TIMEZONE,
     default_status=DefaultScheduleStatus.RUNNING,
     run_config={},  # optional but explicit
     description="Start the first job in the ETL chain automatically each day at 4 PM Cairo time.",

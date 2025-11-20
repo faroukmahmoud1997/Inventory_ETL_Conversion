@@ -6,12 +6,21 @@ from datetime import datetime
 from pathlib import Path
 from pyspark.sql import SparkSession, functions as F, Window
 
+# Add project root to path to import config
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from config import (
+    ensure_directory,
+    SILVER_PART_PRICE_EVENTS_CLEANSED_OUTPUT,
+    SILVER_PART_TREND_AGGREGATED_OUTPUT,
+    SILVER_PARTS_ENRICHED_OUTPUT,
+)
+from common_utils import create_spark_session
+
 # =========================
 # Logging Configuration
 # =========================
-LOG_DIR = r"D:\Inventory_ETL\silver_part_trend_aggregation"
-os.makedirs(LOG_DIR, exist_ok=True)
-LOG_FILE = os.path.join(LOG_DIR, "silver_part_trend_aggregation.log")
+# Log to current job directory
+LOG_FILE = "silver_part_trend_aggregation.log"
 
 logger = logging.getLogger("silver_part_trend_aggregation")
 logger.setLevel(logging.INFO)
@@ -29,13 +38,13 @@ logger.addHandler(file_handler)
 # =========================
 # Config
 # =========================
-PRICE_EVENTS_PATH = r"D:/ETL_Parquet_Output/price_events_cleaned"
-PARTS_PATH = r"D:/ETL_Parquet_Output/parts_enriched"
+PRICE_EVENTS_PATH = str(SILVER_PART_PRICE_EVENTS_CLEANSED_OUTPUT)
+PARTS_PATH = str(SILVER_PARTS_ENRICHED_OUTPUT)
 
-OUTPUT_WEEKLY_PART = r"D:/ETL_Parquet_Output/part_trends_weekly"
-OUTPUT_MONTHLY_PART = r"D:/ETL_Parquet_Output/part_trends_monthly"
-OUTPUT_WEEKLY_SELLER = r"D:/ETL_Parquet_Output/part_trends_seller_weekly"
-OUTPUT_MONTHLY_SELLER = r"D:/ETL_Parquet_Output/part_trends_seller_monthly"
+OUTPUT_WEEKLY_PART = str(SILVER_PART_TREND_AGGREGATED_OUTPUT / "part_weekly")
+OUTPUT_MONTHLY_PART = str(SILVER_PART_TREND_AGGREGATED_OUTPUT / "part_monthly")
+OUTPUT_WEEKLY_SELLER = str(SILVER_PART_TREND_AGGREGATED_OUTPUT / "part_seller_weekly")
+OUTPUT_MONTHLY_SELLER = str(SILVER_PART_TREND_AGGREGATED_OUTPUT / "part_seller_monthly")
 
 SOURCE_SYSTEM = "silver_price_events"
 RUN_ID = "latest"
@@ -182,11 +191,7 @@ def apply_smoothing(df, period_col, by_seller):
 def main():
     spark = None
     try:
-        spark = (SparkSession.builder
-                 .appName("silver_part_trend_aggregation")
-                 .master("local[*]")
-                 .config("spark.sql.session.timeZone", "UTC")
-                 .getOrCreate())
+        spark = create_spark_session("silver_part_trend_aggregation")
 
         logger.info("Starting job: silver_part_trend_aggregation")
 
@@ -203,6 +208,7 @@ def main():
         weekly_seller = create_weekly_part_seller(joined_df)
         weekly_seller_smooth = apply_smoothing(weekly_seller, "week", True)
         weekly_seller_aug = augment_data(weekly_seller_smooth, SOURCE_SYSTEM, RUN_ID)
+        ensure_directory(SILVER_PART_TREND_AGGREGATED_OUTPUT / "part_seller_weekly")
         weekly_seller_aug.write.mode(WRITE_MODE).parquet(OUTPUT_WEEKLY_SELLER)
         logger.info(f"Weekly seller trends written to {OUTPUT_WEEKLY_SELLER}")
 
@@ -210,6 +216,7 @@ def main():
         weekly_part = create_weekly_part(joined_df)
         weekly_part_smooth = apply_smoothing(weekly_part, "week", False)
         weekly_part_aug = augment_data(weekly_part_smooth, SOURCE_SYSTEM, RUN_ID)
+        ensure_directory(SILVER_PART_TREND_AGGREGATED_OUTPUT / "part_weekly")
         weekly_part_aug.write.mode(WRITE_MODE).parquet(OUTPUT_WEEKLY_PART)
         logger.info(f"Weekly part trends written to {OUTPUT_WEEKLY_PART}")
 
@@ -217,6 +224,7 @@ def main():
         monthly_seller = create_monthly_part_seller(joined_df)
         monthly_seller_smooth = apply_smoothing(monthly_seller, "month", True)
         monthly_seller_aug = augment_data(monthly_seller_smooth, SOURCE_SYSTEM, RUN_ID)
+        ensure_directory(SILVER_PART_TREND_AGGREGATED_OUTPUT / "part_seller_monthly")
         monthly_seller_aug.write.mode(WRITE_MODE).parquet(OUTPUT_MONTHLY_SELLER)
         logger.info(f"Monthly seller trends written to {OUTPUT_MONTHLY_SELLER}")
 
@@ -224,6 +232,7 @@ def main():
         monthly_part = create_monthly_part(joined_df)
         monthly_part_smooth = apply_smoothing(monthly_part, "month", False)
         monthly_part_aug = augment_data(monthly_part_smooth, SOURCE_SYSTEM, RUN_ID)
+        ensure_directory(SILVER_PART_TREND_AGGREGATED_OUTPUT / "part_monthly")
         monthly_part_aug.write.mode(WRITE_MODE).parquet(OUTPUT_MONTHLY_PART)
         logger.info(f"Monthly part trends written to {OUTPUT_MONTHLY_PART}")
 

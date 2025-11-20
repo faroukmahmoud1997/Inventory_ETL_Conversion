@@ -6,6 +6,15 @@ from pathlib import Path
 from pyspark.sql import SparkSession
 from pyspark.sql.functions import lit
 
+# Add project root to path to import config
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from config import (
+    BRONZE_PART_INGEST_OUTPUT,
+    SparkConfig,
+    JobSettings,
+    ensure_directory,
+)
+
 # -----------------------------------------------------------------------------
 # Logging setup
 # -----------------------------------------------------------------------------
@@ -51,11 +60,15 @@ def main():
         logger.info(f"📥 Reading CSV file: {input_file_path}")
 
         # Step 1: Initialize Spark session with the local file system configuration
-        spark = SparkSession.builder \
+        spark_builder = SparkSession.builder \
             .appName("Bronze Part Ingest") \
-            .master("local[*]") \
-            .config("spark.sql.files.ignoreCorruptFiles", "true") \
-            .config("spark.hadoop.fs.native.lib", "false").getOrCreate()
+            .master(SparkConfig.MASTER)
+
+        # Apply common Spark configs from centralized config
+        for key, value in SparkConfig.get_common_config().items():
+            spark_builder = spark_builder.config(key, value)
+
+        spark = spark_builder.getOrCreate()
 
         # Step 2: Read CSV as DataFrame directly
         raw_df = spark.read.option("header", "true").csv(input_file_path, inferSchema=True)
@@ -83,12 +96,10 @@ def main():
             logger.info("✅ No columns col20-col40 found to drop")
 
         # Step 5: Data augmentation
-        raw_df = augment_data(raw_df, source_system="csv_upload")
+        raw_df = augment_data(raw_df, source_system=JobSettings.SOURCE_SYSTEM)
 
-        # Step 6: Prepare dynamic output folder path for the Parquet file
-        job_name = "bronze_part_ingest"  # This could be dynamically set for each job
-        output_dir = Path(f"D:/ETL_Parquet_Output/{job_name}")
-        os.makedirs(output_dir, exist_ok=True)
+        # Step 6: Prepare output folder path from centralized config
+        output_dir = ensure_directory(BRONZE_PART_INGEST_OUTPUT)
 
         # Step 7: Write the data to Parquet with overwrite mode
         raw_df.write \

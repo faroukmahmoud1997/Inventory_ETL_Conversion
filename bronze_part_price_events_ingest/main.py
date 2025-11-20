@@ -1,9 +1,19 @@
 import os
+import sys
 import logging
 from datetime import datetime
 from pyspark.sql import SparkSession
 from pyspark.sql.functions import col, lit, year, month
 from pyspark.sql import DataFrame
+
+# Add project root to path to import config
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from config import (
+    BRONZE_PART_PRICE_EVENTS_INGEST_OUTPUT,
+    SparkConfig,
+    JobSettings,
+    ensure_directory,
+)
 
 # -----------------------------------------------------------------------------
 # Logging setup
@@ -90,10 +100,15 @@ def main():
             raise FileNotFoundError(f"❌ CSV file not found at: {input_file_path}")
 
         # --- Step 2: Initialize Spark session ---
-        spark = SparkSession.builder \
+        spark_builder = SparkSession.builder \
             .appName("bronze_part_price_events_ingest") \
-            .master("local[*]") \
-            .getOrCreate()
+            .master(SparkConfig.MASTER)
+
+        # Apply common Spark configs from centralized config
+        for key, value in SparkConfig.get_common_config().items():
+            spark_builder = spark_builder.config(key, value)
+
+        spark = spark_builder.getOrCreate()
 
         # --- Step 3: Read input CSV as DataFrame ---
         raw_df = spark.read.option("header", "true").csv(input_file_path, inferSchema=True)
@@ -121,12 +136,10 @@ def main():
 
         # --- Step 6: Add metadata and augment ---
         normalized_df = normalized_df.withColumn("source_file_path", lit(input_file_path))
-        augmented_df = augment_data(normalized_df, source_system="csv_upload")
+        augmented_df = augment_data(normalized_df, source_system=JobSettings.SOURCE_SYSTEM)
 
-        # --- Step 7: Prepare dynamic output folder path for the Parquet file
-        job_folder_name = "bronze_part_price_events_ingest"  # Static job name folder
-        output_dir = os.path.join("D:/ETL_Parquet_Output", job_folder_name)
-        os.makedirs(output_dir, exist_ok=True)
+        # --- Step 7: Prepare output folder path from centralized config
+        output_dir = str(ensure_directory(BRONZE_PART_PRICE_EVENTS_INGEST_OUTPUT))
 
         # Step 8: Write data as Parquet with partitioning by year and month
         augmented_df.write \
