@@ -1,10 +1,20 @@
 # silver_parts_deduplicated.py
 import os
+import sys
 import logging
 from datetime import datetime
 from pyspark.sql import SparkSession, DataFrame
 from pyspark.sql import functions as F
 from pyspark.sql.window import Window
+
+# Add project root to path to import config
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from config import (
+    BRONZE_PART_INGEST_OUTPUT,
+    SILVER_PARTS_DEDUPLICATED_OUTPUT,
+    ensure_directory,
+)
+from common_utils import create_spark_session
 
 # -----------------------------------------------------------------------------
 # Logging
@@ -22,13 +32,28 @@ file_handler.setFormatter(console_formatter)
 logger.addHandler(file_handler)
 
 # -----------------------------------------------------------------------------
-# Config (adjust if needed)
+# Config (from centralized config)
 # -----------------------------------------------------------------------------
 JOB_NAME = "silver_parts_deduplicated"
-INPUT_DIR = r"D:/ETL_Parquet_Output/bronze_part_ingest"     # <-- bronze parts parquet folder
-OUTPUT_DIR = rf"D:/ETL_Parquet_Output/{JOB_NAME}"
+INPUT_DIR = str(BRONZE_PART_INGEST_OUTPUT)
+OUTPUT_DIR = str(SILVER_PARTS_DEDUPLICATED_OUTPUT)
 
 REQUIRED_COLS = ["part_id", "processing_timestamp"]
+
+# -----------------------------------------------------------------------------
+# Helpers
+# -----------------------------------------------------------------------------
+def df_is_empty(df: DataFrame) -> bool:
+    """
+    Avoid df.rdd.isEmpty() to prevent PythonRDD boundary issues.
+    Prefer DataFrame.isEmpty() (Spark 3.3+) else fallback to limit/count.
+    """
+    try:
+        # Spark 3.3+
+        return df.isEmpty()
+    except AttributeError:
+        # JVM-side count; avoids PythonRDD
+        return df.limit(1).count() == 0
 
 # -----------------------------------------------------------------------------
 # Duplicate analysis (Spark)
@@ -57,7 +82,7 @@ def analyze_duplicates(df: DataFrame) -> dict:
     return stats
 
 def log_duplicate_statistics(stats: dict) -> None:
-    logger.info("=== 🧩 Duplicate Analysis Results ===")
+    logger.info("=== Duplicate Analysis Results ===")
     logger.info(f"Total records: {stats['total_records']}")
     logger.info(f"Distinct records: {stats['distinct_records']}")
     logger.info(f"Exact duplicates: {stats['exact_duplicates']}")
@@ -98,34 +123,30 @@ def deduplicate_parts(df: DataFrame) -> DataFrame:
 # -----------------------------------------------------------------------------
 def main():
     try:
-        logger.info("🚀 Starting silver_parts_deduplicated Job...")
-        logger.info(f"📁 Input directory: {INPUT_DIR}")
-        logger.info(f"💾 Output directory: {OUTPUT_DIR}")
+        logger.info("[START] Starting silver_parts_deduplicated Job...")
+        logger.info(f"[INPUT] Input directory: {INPUT_DIR}")
+        logger.info(f"[OUTPUT] Output directory: {OUTPUT_DIR}")
 
         if not os.path.exists(INPUT_DIR):
-            raise FileNotFoundError(f"❌ Input folder not found at: {INPUT_DIR}")
+            raise FileNotFoundError(f"[ERROR] Input folder not found at: {INPUT_DIR}")
 
-        spark = (
-            SparkSession.builder
-            .appName(JOB_NAME)
-            .master("local[*]")  # change if running on a cluster
-            .getOrCreate()
-        )
+        # Use centralized Spark session configuration
+        spark = create_spark_session(JOB_NAME)
 
         # Read bronze parts parquet
         df = spark.read.parquet(INPUT_DIR)
-        if df.rdd.isEmpty():
-            logger.warning("⚠️ No data found in the input folder.")
+        if df_is_empty(df):
+            logger.warning("[WARNING] No data found in the input folder.")
             spark.stop()
             return
 
-        logger.info("📊 Input schema:")
+        logger.info("[SCHEMA] Input schema:")
         df.printSchema()
 
         # Validate required columns
         missing = [c for c in REQUIRED_COLS if c not in df.columns]
         if missing:
-            raise ValueError(f"❌ Missing required columns: {missing}")
+            raise ValueError(f"[ERROR] Missing required columns: {missing}")
 
         # Analyze & deduplicate
         stats = analyze_duplicates(df)
@@ -141,18 +162,18 @@ def main():
         )
 
         # Write silver output
-        os.makedirs(OUTPUT_DIR, exist_ok=True)
+        ensure_directory(SILVER_PARTS_DEDUPLICATED_OUTPUT)
         (deduped.write
                .mode("overwrite")
                .parquet(OUTPUT_DIR))
 
-        logger.info("✅ Job completed successfully!")
-        logger.info(f"📦 Silver table written to: {OUTPUT_DIR}")
+        logger.info("[OK] Job completed successfully!")
+        logger.info(f"[OUTPUT] Silver table written to: {OUTPUT_DIR}")
 
         spark.stop()
 
     except Exception as e:
-        logger.exception(f"❌ Job failed with error: {e}")
+        logger.exception(f"[ERROR] Job failed with error: {e}")
         raise
 
 if __name__ == "__main__":

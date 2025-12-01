@@ -3,6 +3,7 @@
 # Standalone: PySpark -> transform -> PostgreSQL (handles NaN / Null cleanly)
 
 import os
+import sys
 import uuid
 import logging
 from datetime import datetime
@@ -12,16 +13,27 @@ import psycopg2
 from psycopg2.extras import execute_batch
 from pathlib import Path
 from pyspark.sql import functions as F  # Correct import for PySpark functions
+
+# Add project root to path to import config
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from config import (
+    PostgresConfig,
+    SparkConfig,
+    LOG_BASE_DIR,
+    ensure_directory,
+    SILVER_COMMODITY_TREND_AGGREGATED_OUTPUT,
+)
+from common_utils import create_spark_session
 # =========================
 # Logging Setup
 # =========================
-LOG_FILE = r"D:\Inventory_ETL\gold_commodity_trend_load\gold_commodity_trend_load.log"
-os.makedirs(os.path.dirname(LOG_FILE), exist_ok=True)
+LOG_DIR = ensure_directory(LOG_BASE_DIR / "gold_commodity_trend_load")
+LOG_FILE = LOG_DIR / "gold_commodity_trend_load.log"
 
 logger = logging.getLogger("gold_commodity_trend_load")
 logger.setLevel(logging.INFO)
 
-file_handler = logging.FileHandler(LOG_FILE, mode="a", encoding="utf-8")
+file_handler = logging.FileHandler(str(LOG_FILE), mode="a", encoding="utf-8")
 console_handler = logging.StreamHandler()
 formatter = logging.Formatter("%(message)s")
 file_handler.setFormatter(formatter)
@@ -34,38 +46,24 @@ if not logger.handlers:
 # =========================
 # Config
 # =========================
-SOURCE_PATH = r"D:/ETL_Parquet_Output"  # Path where the Parquet files are located
-POSTGRES = dict(
-    host="192.168.7.35",
-    port="5432",
-    db="AWS_Inventory",
-    user="swdev",
-    password="swdev",
-)
-PG_JDBC_URL = f"jdbc:postgresql://{POSTGRES['host']}:{POSTGRES['port']}/{POSTGRES['db']}"
+SOURCE_PATH = str(SILVER_COMMODITY_TREND_AGGREGATED_OUTPUT)
+POSTGRES = PostgresConfig.to_dict()
+PG_JDBC_URL = PostgresConfig.get_jdbc_url()
 PG_DRIVER = "org.postgresql.Driver"
 
 RUN_ID = "latest"
-TARGET_SCHEMA = f"run_{RUN_ID}"
+TARGET_SCHEMA = PostgresConfig.SCHEMA
 TARGET_TABLE = "commodity_trends"
 
 BATCH_SIZE = "5000"
 OVERWRITE_TRUNCATE = True
-
-PG_JAR = r"D:\libs\postgresql-42.7.7.jar"
 
 
 # =========================
 # PySpark helpers
 # =========================
 def init_spark_session() -> SparkSession:
-    spark = SparkSession.builder \
-        .appName("gold_commodity_trend_load") \
-        .config("spark.jars", PG_JAR) \
-        .config("spark.driver.extraClassPath", PG_JAR) \
-        .config("spark.executor.extraClassPath", PG_JAR) \
-        .getOrCreate()
-    return spark
+    return create_spark_session("gold_commodity_trend_load", include_jdbc=True)
 
 
 def read_parquet_data(spark: SparkSession, table_name: str) -> DataFrame:
@@ -78,25 +76,8 @@ def read_parquet_data(spark: SparkSession, table_name: str) -> DataFrame:
 # Postgres helpers
 # =========================
 def _get_postgres_connection_params() -> dict:
-    postgres_host = "192.168.7.35"
-    postgres_port = "5432"
-    postgres_db = "AWS_Inventory"
-    postgres_user = "swdev"
-    postgres_password = "swdev"
-
-    required = {"DB_HOST": postgres_host, "DB_DBNAME": postgres_db, "DB_USER": postgres_user}
-    missing = [k for k, v in required.items() if not v]
-    if missing:
-        raise ValueError(f"Missing required PostgreSQL parameters: {missing}")
-
-    return {
-        "host": postgres_host,
-        "port": postgres_port,
-        "db": postgres_db,
-        "user": postgres_user,
-        "password": postgres_password,
-        "url": f"postgresql://{postgres_user}:{postgres_password}@{postgres_host}:{postgres_port}/{postgres_db}",
-    }
+    # Use centralized config - returns dict with host, port, db, user, password, url
+    return POSTGRES
 
 
 def execute_commands(conn, sql_commands: list):
@@ -292,9 +273,9 @@ def main():
         spark = init_spark_session()
 
         logger.info("Loading weekly commodity trends (Parquet)")
-        weekly = read_parquet_data(spark, "commodity_trends_weekly")
+        weekly = read_parquet_data(spark, "weekly")
         logger.info("Loading monthly commodity trends (Parquet)")
-        monthly = read_parquet_data(spark, "commodity_trends_monthly")
+        monthly = read_parquet_data(spark, "monthly")
 
         if weekly.count() > 0:
             logger.info(f"Weekly rows: {weekly.count()}")

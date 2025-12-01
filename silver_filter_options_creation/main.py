@@ -6,6 +6,16 @@ from datetime import datetime
 from pathlib import Path
 from pyspark.sql import SparkSession, functions as F
 
+# Add project root to path to import config
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from config import (
+    ensure_directory,
+    SILVER_PARTS_VALIDATED_OUTPUT,
+    SILVER_FILTER_OPTIONS_OUTPUT,
+    SILVER_PARTS_ENRICHED_OUTPUT,
+)
+from common_utils import create_spark_session
+
 # =========================
 # Logging Configuration
 # =========================
@@ -26,8 +36,8 @@ logger.addHandler(file_handler)
 # Config
 # =========================
 JOBS_ROOT = Path.cwd().parent
-PARTS_INPUT_PATH = r"D:/ETL_Parquet_Output/parts_enriched"
-FILTER_OPTIONS_OUTPUT_PATH = r"D:/ETL_Parquet_Output/filter_options"
+PARTS_INPUT_PATH = str(SILVER_PARTS_ENRICHED_OUTPUT)
+FILTER_OPTIONS_OUTPUT_PATH = str(SILVER_FILTER_OPTIONS_OUTPUT)
 
 ENABLE_SKIP_LEVEL_COMBINATIONS = True
 SOURCE_SYSTEM = "silver_filter_options"
@@ -163,10 +173,7 @@ def combine_filter_combinations(base_df, skip_level_df):
 def main():
     spark = None
     try:
-        spark = (SparkSession.builder
-                 .appName("silver_filter_options_creation")
-                 .master("local[*]")
-                 .getOrCreate())
+        spark = create_spark_session("silver_filter_options_creation")
 
         logger.info("Starting job: silver_filter_options_creation")
 
@@ -188,6 +195,7 @@ def main():
             combined = base_combos
 
         final_df = augment_data(combined, SOURCE_SYSTEM, RUN_ID)
+        ensure_directory(SILVER_FILTER_OPTIONS_OUTPUT)
         final_df.write.mode(WRITE_MODE).parquet(FILTER_OPTIONS_OUTPUT_PATH)
 
         logger.info(f"Filter options written to {FILTER_OPTIONS_OUTPUT_PATH}")

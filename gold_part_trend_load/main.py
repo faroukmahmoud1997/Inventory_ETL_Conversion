@@ -9,18 +9,29 @@ from datetime import datetime, timedelta
 from pyspark.sql import SparkSession, DataFrame
 from pyspark.sql import functions as F
 
+# Add project root to path to import config
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from config import (
+    PostgresConfig,
+    SparkConfig,
+    LOG_BASE_DIR,
+    ensure_directory,
+    SILVER_PART_TREND_AGGREGATED_OUTPUT,
+)
+from common_utils import create_spark_session
+
 # =========================
 # Logging
 # =========================
-LOG_FILE = r"D:\Inventory_ETL\gold_part_trend_load\gold_part_trend_load.log"
-os.makedirs(os.path.dirname(LOG_FILE), exist_ok=True)
+LOG_DIR = ensure_directory(LOG_BASE_DIR / "gold_part_trend_load")
+LOG_FILE = LOG_DIR / "gold_part_trend_load.log"
 
 logger = logging.getLogger("gold_part_trend_load")
 logger.setLevel(logging.INFO)
 
 _formatter = logging.Formatter("%(message)s")
 if not logger.handlers:
-    fh = logging.FileHandler(LOG_FILE, mode="a", encoding="utf-8")
+    fh = logging.FileHandler(str(LOG_FILE), mode="a", encoding="utf-8")
     ch = logging.StreamHandler(sys.stdout)
     fh.setFormatter(_formatter)
     ch.setFormatter(_formatter)
@@ -31,18 +42,12 @@ if not logger.handlers:
 # Config
 # =========================
 JOB_NAME = "gold_part_trend_load"
-INPUT_DIR = r"D:/ETL_Parquet_Output/"
+INPUT_DIR = str(SILVER_PART_TREND_AGGREGATED_OUTPUT)
 
-POSTGRES = dict(
-    host="192.168.7.35",
-    port="5432",
-    db="AWS_Inventory",
-    user="swdev",
-    password="swdev",
-)
-PG_JDBC_URL = f"jdbc:postgresql://{POSTGRES['host']}:{POSTGRES['port']}/{POSTGRES['db']}"
+POSTGRES = PostgresConfig.to_dict()
+PG_JDBC_URL = PostgresConfig.get_jdbc_url()
 PG_DRIVER = "org.postgresql.Driver"
-TARGET_SCHEMA = "run_latest"
+TARGET_SCHEMA = PostgresConfig.SCHEMA
 
 # =========================
 # Helpers
@@ -176,22 +181,15 @@ def transform_part_data(df: DataFrame, period_type: str, data_level: str) -> Dat
 def main():
     spark = None
     try:
-        jar = r"D:\libs\postgresql-42.7.7.jar"
-        spark = (SparkSession.builder
-                 .appName(JOB_NAME)
-                 .master("local[*]")
-                 .config("spark.jars", jar)
-                 .config("spark.driver.extraClassPath", jar)
-                 .config("spark.executor.extraClassPath", jar)
-                 .getOrCreate())
+        spark = create_spark_session(JOB_NAME, include_jdbc=True)
 
         logger.info(f"Starting job: {JOB_NAME} | Spark {spark.version}")
 
         jobs = [
-            ("part_trends_monthly", "part_trends_monthly", "monthly", "part", -1),
-            ("part_trends_weekly", "part_trends_weekly", "weekly", "part", 6),
-            ("part_trends_seller_weekly", "part_seller_trends_weekly", "weekly", "seller", 0),
-            ("part_trends_seller_monthly", "part_seller_trends_monthly", "monthly", "seller", -1),
+            ("part_monthly", "part_trends_monthly", "monthly", "part", -1),
+            ("part_weekly", "part_trends_weekly", "weekly", "part", 6),
+            ("part_seller_weekly", "part_seller_trends_weekly", "weekly", "seller", 0),
+            ("part_seller_monthly", "part_seller_trends_monthly", "monthly", "seller", -1),
         ]
 
         for table_input, table_output, period, level, retention in jobs:

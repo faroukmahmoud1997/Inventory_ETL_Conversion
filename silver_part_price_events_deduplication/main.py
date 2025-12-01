@@ -8,6 +8,15 @@ from pyspark.sql import SparkSession, DataFrame
 from pyspark.sql import functions as F
 from pyspark.sql.window import Window
 
+# Add project root to path to import config
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from config import (
+    BRONZE_PART_PRICE_EVENTS_INGEST_OUTPUT,
+    SILVER_PART_PRICE_EVENTS_DEDUPLICATED_OUTPUT,
+    ensure_directory,
+)
+from common_utils import create_spark_session
+
 # -----------------------------------------------------------------------------
 # Logging
 # -----------------------------------------------------------------------------
@@ -29,10 +38,10 @@ logger.addHandler(file_handler)
 JOB_NAME = "silver_part_price_events_deduplication"
 
 # Parquet input from your bronze price events ingest (partitioned by year/month)
-INPUT_DIR = r"D:/ETL_Parquet_Output/bronze_part_price_events_ingest"
+INPUT_DIR = str(BRONZE_PART_PRICE_EVENTS_INGEST_OUTPUT)
 
 # Silver output
-OUTPUT_DIR = rf"D:/ETL_Parquet_Output/{JOB_NAME}"
+OUTPUT_DIR = str(SILVER_PART_PRICE_EVENTS_DEDUPLICATED_OUTPUT)
 
 # Optional partition pushdown, e.g. "year = 2025 AND month = 10"
 PARTITION_FILTER = None
@@ -95,7 +104,7 @@ def analyze_duplicates(df: DataFrame) -> dict:
     }
 
 def log_duplicate_statistics(stats: dict):
-    logger.info("=== 🧩 Duplicate Analysis Results ===")
+    logger.info("=== Duplicate Analysis Results ===")
     logger.info(f"Total records: {stats['total_records']}")
     logger.info(f"Distinct records: {stats['distinct_records']}")
     logger.info(f"Exact duplicates: {stats['exact_duplicates']}")
@@ -144,38 +153,28 @@ def augment_data(df: DataFrame, source_system: str) -> DataFrame:
 def main():
     spark = None
     try:
-        # Slightly friendlier defaults for local Windows runs
-        spark = (
-            SparkSession.builder
-            .appName(JOB_NAME)
-            .master("local[*]")
-            # Keep heartbeat interval lower than network timeout
-            .config("spark.network.timeout", "120s")
-            .config("spark.executor.heartbeatInterval", "10s")
-            # Optional: ensure scratch space is available (change if needed)
-            .config("spark.local.dir", r"D:\spark-tmp")
-            .getOrCreate()
-        )
+        # Use centralized Spark session configuration
+        spark = create_spark_session(JOB_NAME)
 
-        logger.info(f"🚀 Starting job: {JOB_NAME} | Spark {spark.version}")
-        logger.info(f"📁 Input directory: {INPUT_DIR}")
-        logger.info(f"💾 Output directory: {OUTPUT_DIR}")
+        logger.info(f"[START] Starting job: {JOB_NAME} | Spark {spark.version}")
+        logger.info(f"[INPUT] Input directory: {INPUT_DIR}")
+        logger.info(f"[OUTPUT] Output directory: {OUTPUT_DIR}")
         if PARTITION_FILTER:
-            logger.info(f"🔎 Partition filter: {PARTITION_FILTER}")
+            logger.info(f"[FILTER] Partition filter: {PARTITION_FILTER}")
 
         if not os.path.exists(INPUT_DIR):
-            raise FileNotFoundError(f"❌ Input folder not found at: {INPUT_DIR}")
+            raise FileNotFoundError(f"[ERROR] Input folder not found at: {INPUT_DIR}")
 
         df = spark.read.parquet(INPUT_DIR)
 
         if PARTITION_FILTER:
             df = df.filter(F.expr(PARTITION_FILTER))
 
-        logger.info("📊 Input schema:")
+        logger.info("[SCHEMA] Input schema:")
         df.printSchema()
 
         if df_is_empty(df):
-            logger.warning("⚠️ Input is empty; nothing to do.")
+            logger.warning("[WARNING] Input is empty; nothing to do.")
             return
 
         ensure_required_columns(df, DEDUPLICATION_KEYS + [TS_COL])
@@ -184,29 +183,29 @@ def main():
             stats = analyze_duplicates(df)
             log_duplicate_statistics(stats)
         else:
-            logger.info("🔧 Duplicate analysis disabled (set ENABLE_DUPLICATE_ANALYSIS=True to enable).")
+            logger.info("[INFO] Duplicate analysis disabled (set ENABLE_DUPLICATE_ANALYSIS=True to enable).")
 
         dedup_df = deduplicate_price_events(df)
         augmented_df = augment_data(dedup_df, SOURCE_SYSTEM)
 
-        os.makedirs(OUTPUT_DIR, exist_ok=True)
+        ensure_directory(SILVER_PART_PRICE_EVENTS_DEDUPLICATED_OUTPUT)
         (augmented_df.write
             .mode(WRITE_MODE)
             .parquet(OUTPUT_DIR))
 
         in_cnt = df.count()
         out_cnt = dedup_df.count()
-        logger.info("✅ Job completed successfully!")
-        logger.info(f"📦 Silver dataset written to: {OUTPUT_DIR}")
+        logger.info("[OK] Job completed successfully!")
+        logger.info(f"[OUTPUT] Silver dataset written to: {OUTPUT_DIR}")
         logger.info(f"Input rows: {in_cnt} | Deduplicated rows: {out_cnt} | Removed: {in_cnt - out_cnt}")
 
     except Exception as e:
-        logger.exception(f"❌ Job failed: {e}")
+        logger.exception(f"[ERROR] Job failed: {e}")
         raise
     finally:
         if spark is not None:
             spark.stop()
-        logger.info("🏁 Job finished.")
+        logger.info("[DONE] Job finished.")
 
 if __name__ == "__main__":
     main()

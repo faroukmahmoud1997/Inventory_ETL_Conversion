@@ -8,18 +8,29 @@ import psycopg2
 from pyspark.sql import SparkSession, DataFrame
 from pyspark.sql import functions as F
 
+# Add project root to path to import config
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from config import (
+    PostgresConfig,
+    SparkConfig,
+    SILVER_PARTS_ENRICHED_OUTPUT,
+    LOG_BASE_DIR,
+    ensure_directory,
+)
+from common_utils import create_spark_session
+
 # =========================
 # Logging
 # =========================
-LOG_FILE = r"D:\Inventory_ETL\gold_part_load\gold_part_load.log"
-os.makedirs(os.path.dirname(LOG_FILE), exist_ok=True)
+LOG_DIR = ensure_directory(LOG_BASE_DIR / "gold_part_load")
+LOG_FILE = LOG_DIR / "gold_part_load.log"
 
 logger = logging.getLogger("gold_part_load")
 logger.setLevel(logging.INFO)
 
 _formatter = logging.Formatter("%(message)s")
 if not logger.handlers:
-    fh = logging.FileHandler(LOG_FILE, mode="a", encoding="utf-8")
+    fh = logging.FileHandler(str(LOG_FILE), mode="a", encoding="utf-8")
     ch = logging.StreamHandler(sys.stdout)
     fh.setFormatter(_formatter)
     ch.setFormatter(_formatter)
@@ -30,19 +41,14 @@ if not logger.handlers:
 # Config
 # =========================
 JOB_NAME = "gold_part_load"
-INPUT_DIR = r"D:/ETL_Parquet_Output/parts_enriched"
+INPUT_DIR = str(SILVER_PARTS_ENRICHED_OUTPUT)
 
-POSTGRES = dict(
-    host="192.168.7.35",
-    port="5432",
-    db="AWS_Inventory",
-    user="swdev",
-    password="swdev",
-)
-PG_JDBC_URL = f"jdbc:postgresql://{POSTGRES['host']}:{POSTGRES['port']}/{POSTGRES['db']}"
+# Use centralized PostgreSQL configuration
+POSTGRES = PostgresConfig.to_dict()
+PG_JDBC_URL = PostgresConfig.get_jdbc_url()
 PG_DRIVER = "org.postgresql.Driver"
 
-TARGET_SCHEMA = "run_latest"
+TARGET_SCHEMA = PostgresConfig.SCHEMA
 TARGET_TABLE = "part"  # final table name in Postgres
 
 DESIRED_COLS = [
@@ -109,14 +115,8 @@ def transform_parts_data(df: DataFrame) -> DataFrame:
 def main():
     spark = None
     try:
-        jar = r"D:\libs\postgresql-42.7.7.jar"
-        spark = (SparkSession.builder
-                 .appName("gold_part_load")
-                 .master("local[*]")
-                 .config("spark.jars", jar)  # ship to driver+executors
-                 .config("spark.driver.extraClassPath", jar)  # belt & suspenders (driver)
-                 .config("spark.executor.extraClassPath", jar)  # belt & suspenders (executors)
-                 .getOrCreate())
+        # Use centralized Spark configuration with JDBC driver
+        spark = create_spark_session("gold_part_load", include_jdbc=True)
         logger.info(f"Starting job: {JOB_NAME} | Spark {spark.version}")
         logger.info(f"Input: {INPUT_DIR}")
 
