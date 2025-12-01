@@ -1,5 +1,23 @@
 import os
 import sys
+import logging
+from pathlib import Path
+from dotenv import load_dotenv
+
+# Load environment variables from .env file
+# Find .env in project root (one level up from dagster_project)
+env_path = Path(__file__).parent.parent / '.env'
+load_dotenv(env_path)
+
+# Debug: Verify .env was loaded
+print(f"[DEBUG] Loaded .env from: {env_path}")
+print(f"[DEBUG] HADOOP_HOME from .env: {os.getenv('HADOOP_HOME')}")
+print(f"[DEBUG] SPARK_DRIVER_MEMORY from .env: {os.getenv('SPARK_DRIVER_MEMORY')}")
+
+# Suppress noisy Dagster daemon logs BEFORE importing Dagster
+logging.getLogger('dagster.daemon.SensorDaemon').setLevel(logging.WARNING)
+logging.getLogger('dagster.daemon.SchedulerDaemon').setLevel(logging.WARNING)
+logging.getLogger('dagster.daemon').setLevel(logging.WARNING)
 
 # Add project root to path to import config
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -51,7 +69,29 @@ from config import (
 
 def run_script(path: str):
     python_exe = sys.executable  # use the exact Python interpreter Dagster is running with
-    result = subprocess.run([python_exe, path], capture_output=True, text=True, cwd=os.path.dirname(path))
+
+    # Create environment with all current env vars
+    env = os.environ.copy()
+
+    # Explicitly set HADOOP_HOME from .env (critical for Spark on Windows)
+    hadoop_home = os.getenv('HADOOP_HOME')
+    if hadoop_home:
+        env['HADOOP_HOME'] = hadoop_home
+        print(f"[DEBUG] Setting HADOOP_HOME={hadoop_home}")
+    else:
+        print("[WARNING] HADOOP_HOME not found in environment!")
+
+    # Debug: Show key environment variables
+    print(f"[DEBUG] SPARK_DRIVER_MEMORY={env.get('SPARK_DRIVER_MEMORY', 'NOT SET')}")
+    print(f"[DEBUG] SPARK_EXECUTOR_MEMORY={env.get('SPARK_EXECUTOR_MEMORY', 'NOT SET')}")
+
+    result = subprocess.run(
+        [python_exe, path],
+        capture_output=True,
+        text=True,
+        cwd=os.path.dirname(path),
+        env=env  # Pass environment variables to subprocess
+    )
 
     if result.returncode != 0:
         print(f"❌ Script failed: {path}\n{result.stderr}")
@@ -208,14 +248,15 @@ def make_success_sensor(prev_job: str, next_job):
         default_status=DefaultSensorStatus.RUNNING,
     )
     def _sensor(context: SensorEvaluationContext):
-        context.log.info(f"Checking {prev_job} status for triggering {next_job.name}")
+        # Use debug level for routine status checks to reduce log noise
+        context.log.debug(f"Checking {prev_job} status for triggering {next_job.name}")
 
         # Get all runs (filter manually)
         all_runs = context.instance.get_runs()
         runs = [r for r in all_runs if getattr(r, "job_name", None) == prev_job]
 
         if not runs:
-            context.log.info(f"No previous runs found for {prev_job}")
+            context.log.debug(f"No previous runs found for {prev_job}")
             return
 
         # Safely get start_time
@@ -230,13 +271,14 @@ def make_success_sensor(prev_job: str, next_job):
 
         last_run = sorted(runs, key=get_start_time, reverse=True)[0]
         status = str(last_run.status.value)
-        context.log.info(f"Last run of {prev_job}: {status}")
 
         if status == "SUCCESS":
-            context.log.info(f"Triggering {next_job.name} after success of {prev_job}")
+            # Only log at INFO level when actually triggering
+            context.log.info(f"✓ Triggering {next_job.name} after successful {prev_job}")
             yield RunRequest(run_key=f"{prev_job}_{last_run.run_id}", run_config={})
         else:
-            context.log.info(f"Waiting... current status: {status}")
+            # Debug level for waiting status
+            context.log.debug(f"Waiting for {prev_job} (current status: {status})")
 
     return _sensor
 

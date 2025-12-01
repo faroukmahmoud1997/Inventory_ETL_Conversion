@@ -6,9 +6,10 @@ in the Bronze, Silver, and Gold layers.
 """
 
 import sys
-from datetime import datetime
+import logging
+from datetime import datetime, timezone
 from pyspark.sql import DataFrame, SparkSession
-from pyspark.sql.functions import lit
+from pyspark.sql.functions import lit, spark_partition_id
 from pathlib import Path
 
 # Import config
@@ -99,7 +100,8 @@ def augment_dataframe(df: DataFrame, source_system: str = None, run_id: str = No
     if run_id is None:
         run_id = JobSettings.DEFAULT_RUN_ID
 
-    current_time = datetime.utcnow()
+    # Use timezone-aware datetime (fixes deprecation warning)
+    current_time = datetime.now(timezone.utc).replace(tzinfo=None)
     processing_date_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     return df.withColumn("processing_timestamp", lit(current_time)) \
@@ -160,6 +162,144 @@ def read_parquet(spark: SparkSession, input_path: Path) -> DataFrame:
     return spark.read.parquet(str(input_path))
 
 
+class ProgressTracker:
+    """
+    Track and log progress for large dataset processing.
+
+    Logs progress at specified intervals (e.g., every 10,000 rows processed).
+    """
+
+    def __init__(self, logger: logging.Logger, log_interval: int = 10000, operation: str = "Processing"):
+        """
+        Initialize progress tracker.
+
+        Args:
+            logger: Logger instance to use for progress messages
+            log_interval: Number of rows between progress logs (default: 10000)
+            operation: Description of the operation being tracked (default: "Processing")
+        """
+        self.logger = logger
+        self.log_interval = log_interval
+        self.operation = operation
+        self.start_time = datetime.now()
+
+    def log_dataframe_count(self, df: DataFrame, description: str = "Total rows"):
+        """
+        Log the count of a DataFrame with timing information.
+
+        Args:
+            df: DataFrame to count
+            description: Description of what's being counted
+        """
+        count = df.count()
+        elapsed = (datetime.now() - self.start_time).total_seconds()
+        self.logger.info(f"[PROGRESS] {description}: {count:,} rows (elapsed: {elapsed:.1f}s)")
+        return count
+
+    def add_progress_id(self, df: DataFrame) -> DataFrame:
+        """
+        Add a monotonically increasing ID column for progress tracking.
+
+        Args:
+            df: Input DataFrame
+
+        Returns:
+            DataFrame with progress_id column added
+        """
+        from pyspark.sql.functions import monotonically_increasing_id
+        return df.withColumn("progress_id", monotonically_increasing_id())
+
+    def process_with_progress(self, df: DataFrame, process_func, description: str = None):
+        """
+        Process a DataFrame with progress logging.
+
+        This method caches the DataFrame, counts it, applies the processing function,
+        and logs progress.
+
+        Args:
+            df: Input DataFrame
+            process_func: Function that takes a DataFrame and returns a processed DataFrame
+            description: Description of the processing step
+
+        Returns:
+            Processed DataFrame
+        """
+        desc = description or self.operation
+
+        # Cache and count input
+        df.cache()
+        input_count = self.log_dataframe_count(df, f"{desc} - Input")
+
+        # Apply processing
+        self.logger.info(f"[PROGRESS] Starting: {desc}")
+        result = process_func(df)
+
+        # Count output
+        output_count = self.log_dataframe_count(result, f"{desc} - Output")
+
+        # Log statistics
+        elapsed = (datetime.now() - self.start_time).total_seconds()
+        if elapsed > 0:
+            rate = output_count / elapsed
+            self.logger.info(f"[PROGRESS] {desc} complete: {output_count:,} rows ({rate:.0f} rows/sec)")
+
+        df.unpersist()
+        return result
+
+
+def log_dataframe_stats(df: DataFrame, logger: logging.Logger, label: str = "DataFrame"):
+    """
+    Log statistics about a DataFrame without triggering full computation.
+
+    Args:
+        df: DataFrame to analyze
+        logger: Logger instance
+        label: Label for this DataFrame in logs
+    """
+    try:
+        # Get schema info
+        num_columns = len(df.columns)
+        logger.info(f"[STATS] {label}: {num_columns} columns")
+
+        # Try to get partition count (doesn't trigger computation)
+        num_partitions = df.rdd.getNumPartitions()
+        logger.info(f"[STATS] {label}: {num_partitions} partitions")
+
+    except Exception as e:
+        logger.warning(f"[STATS] Could not get stats for {label}: {e}")
+
+
+def repartition_for_large_dataset(df: DataFrame, target_partition_size_mb: int = 128) -> DataFrame:
+    """
+    Repartition DataFrame for efficient processing of large datasets.
+
+    Estimates appropriate number of partitions based on data size and available cores.
+
+    Args:
+        df: Input DataFrame
+        target_partition_size_mb: Target size per partition in MB (default: 128)
+
+    Returns:
+        Repartitioned DataFrame
+    """
+    import os
+
+    # Get number of available cores
+    num_cores = os.cpu_count() or 4
+
+    # Estimate data size (rough heuristic)
+    num_partitions = df.rdd.getNumPartitions()
+
+    # For large datasets, aim for 2-3x cores to allow for good parallelism
+    # but not so many that overhead becomes a problem
+    target_partitions = max(num_cores * 2, min(num_partitions, num_cores * 4))
+
+    if num_partitions != target_partitions:
+        return df.repartition(target_partitions)
+
+    return df
+
+
 __all__ = [
     'create_spark_session',
     'augment_dataframe',
@@ -167,4 +307,8 @@ __all__ = [
     'read_parquet',
     'get_postgres_jdbc_properties',
     'get_postgres_jdbc_url',
+    'df_is_empty',
+    'ProgressTracker',
+    'log_dataframe_stats',
+    'repartition_for_large_dataset',
 ]

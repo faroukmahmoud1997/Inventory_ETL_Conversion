@@ -20,6 +20,26 @@ from dotenv import load_dotenv
 # Load environment variables from .env file
 load_dotenv()
 
+# CRITICAL FIX: Set HADOOP_HOME for Windows if not already set
+# This MUST be set before any Spark operations
+if os.name == 'nt':  # Windows
+    hadoop_home_from_env = os.getenv('HADOOP_HOME')
+    project_hadoop = str(Path(__file__).parent / 'hadoop')
+
+    if not hadoop_home_from_env:
+        # Set HADOOP_HOME to project hadoop directory
+        os.environ['HADOOP_HOME'] = project_hadoop
+        print(f"[CONFIG] Set HADOOP_HOME to: {project_hadoop}")
+    else:
+        os.environ['HADOOP_HOME'] = hadoop_home_from_env
+        print(f"[CONFIG] HADOOP_HOME already set to: {hadoop_home_from_env}")
+
+    # Add Hadoop bin directory to PATH so Java can find the DLLs
+    hadoop_bin = os.path.join(os.environ['HADOOP_HOME'], 'bin')
+    if hadoop_bin not in os.environ.get('PATH', ''):
+        os.environ['PATH'] = f"{hadoop_bin};{os.environ.get('PATH', '')}"
+        print(f"[CONFIG] Added Hadoop bin to PATH: {hadoop_bin}")
+
 # =============================================================================
 # Project Paths
 # =============================================================================
@@ -135,16 +155,54 @@ class SparkConfig:
     MASTER = os.getenv("SPARK_MASTER", "local[*]")
 
     # Memory settings
-    DRIVER_MEMORY = os.getenv("SPARK_DRIVER_MEMORY", "4g")
-    EXECUTOR_MEMORY = os.getenv("SPARK_EXECUTOR_MEMORY", "4g")
+    DRIVER_MEMORY = os.getenv("SPARK_DRIVER_MEMORY", "8g")
+    EXECUTOR_MEMORY = os.getenv("SPARK_EXECUTOR_MEMORY", "8g")
+    MEMORY_FRACTION = os.getenv("SPARK_MEMORY_FRACTION", "0.8")
+    MEMORY_STORAGE_FRACTION = os.getenv("SPARK_MEMORY_STORAGE_FRACTION", "0.3")
 
     @classmethod
     def get_common_config(cls):
         """Get common Spark configuration for all jobs"""
-        return {
+        config = {
             "spark.sql.files.ignoreCorruptFiles": "true",
-            "spark.hadoop.fs.native.lib": "false"
+            "spark.hadoop.fs.native.lib": "false",
+            # Windows-specific Hadoop workarounds
+            "spark.hadoop.io.native.lib.available": "false",
+            "spark.sql.execution.arrow.pyspark.enabled": "false",
+            # Disable checksum filesystem to avoid native calls
+            "spark.hadoop.fs.file.impl": "org.apache.hadoop.fs.RawLocalFileSystem",
+            # Disable Hadoop file permissions checking (reduces overhead)
+            "spark.hadoop.dfs.permissions.enabled": "false",
+            "spark.hadoop.fs.permissions.umask-mode": "000",
+            # Progress tracking
+            "spark.ui.showConsoleProgress": "true",
+            # Memory management
+            "spark.driver.memory": cls.DRIVER_MEMORY,
+            "spark.executor.memory": cls.EXECUTOR_MEMORY,
+            "spark.memory.fraction": cls.MEMORY_FRACTION,
+            "spark.memory.storageFraction": cls.MEMORY_STORAGE_FRACTION,
+            # Large dataset optimizations
+            "spark.sql.adaptive.enabled": "true",
+            "spark.sql.adaptive.coalescePartitions.enabled": "true",
+            "spark.sql.shuffle.partitions": "200",
+            # Reduce memory pressure from broadcasts
+            "spark.sql.autoBroadcastJoinThreshold": "10485760",  # 10MB
+            # Enable compression to reduce memory usage
+            "spark.rdd.compress": "true",
+            "spark.shuffle.compress": "true",
+            "spark.shuffle.spill.compress": "true",
         }
+
+        # Additional Windows-specific configuration if HADOOP_HOME not set
+        if os.name == 'nt' and not os.getenv('HADOOP_HOME'):
+            import warnings
+            warnings.warn(
+                "HADOOP_HOME not set on Windows. Hadoop native library errors may occur. "
+                "See WINDOWS_HADOOP_SETUP.md for solutions.",
+                UserWarning
+            )
+
+        return config
 
     @classmethod
     def get_jdbc_config(cls):
