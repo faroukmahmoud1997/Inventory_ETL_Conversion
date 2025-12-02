@@ -1,7 +1,7 @@
 """
-Centralized Configuration for ETL Pipeline
+Centralized Configuration for ETL V2 Pipeline
 
-This module provides all configuration settings for the ETL pipeline,
+This module provides all configuration settings for the V2 ETL pipeline,
 including paths, database connections, and Spark settings.
 
 Environment variables (set in .env file):
@@ -47,23 +47,37 @@ if os.name == 'nt':  # Windows
 # Get the project root directory (where this config.py file is located)
 PROJECT_ROOT = Path(__file__).parent.absolute()
 
-# Job directories
+# =============================================================================
+# V2 Job Directories (13 jobs total)
+# =============================================================================
+
+# Bronze Layer (2 jobs)
 BRONZE_PART_INGEST_DIR = PROJECT_ROOT / "bronze_part_ingest"
 BRONZE_PART_PRICE_EVENTS_INGEST_DIR = PROJECT_ROOT / "bronze_part_price_events_ingest"
+
+# Silver Layer - Base (5 jobs)
 SILVER_PART_DEDUPLICATION_DIR = PROJECT_ROOT / "silver_part_deduplication"
 SILVER_PART_VALIDATION_DIR = PROJECT_ROOT / "silver_part_validation"
 SILVER_PART_PRICE_EVENTS_DEDUPLICATION_DIR = PROJECT_ROOT / "silver_part_price_events_deduplication"
 SILVER_PART_DIMENSIONS_CREATION_DIR = PROJECT_ROOT / "silver_part_dimensions_creation"
 SILVER_PART_PRICE_EVENTS_CLEANSE_DIR = PROJECT_ROOT / "silver_part_price_events_cleanse"
-SILVER_HOT_TREND_AGGREGATION_DIR = PROJECT_ROOT / "silver_hot_trend_aggregation"
-SILVER_FILTER_OPTIONS_CREATION_DIR = PROJECT_ROOT / "silver_filter_options_creation"
-SILVER_COMMODITY_TREND_AGGREGATION_DIR = PROJECT_ROOT / "silver_commodity_trend_aggregation"
-SILVER_PART_TREND_AGGREGATION_DIR = PROJECT_ROOT / "silver_part_trend_aggregation"
-GOLD_COMMODITY_TREND_LOAD_DIR = PROJECT_ROOT / "gold_commodity_trend_load"
-GOLD_DIMENSION_LOAD_DIR = PROJECT_ROOT / "gold_dimension_load"
-GOLD_FILTER_OPTIONS_LOAD_DIR = PROJECT_ROOT / "gold_filter_options_load"
-GOLD_PART_LOAD_DIR = PROJECT_ROOT / "gold_part_load"
-GOLD_PART_TREND_LOAD_DIR = PROJECT_ROOT / "gold_part_trend_load"
+
+# Silver Layer - V2 Aggregation (4 jobs)
+SILVER_V2_SELLER_SKU_TREND_AGGREGATION_DIR = PROJECT_ROOT / "silver_v2_seller_sku_trend_aggregation"
+SILVER_V2_PART_SELLER_TREND_BACKFILL_DIR = PROJECT_ROOT / "silver_v2_part_seller_trend_backfill"
+SILVER_V2_PART_AGGREGATION_FROM_SELLER_DIR = PROJECT_ROOT / "silver_v2_part_aggregation_from_seller"
+SILVER_V2_COMMODITY_TREND_AGGREGATION_DIR = PROJECT_ROOT / "silver_v2_commodity_trend_aggregation"
+
+# Gold Layer - V2 (6 jobs)
+GOLD_V2_DIMENSION_LOAD_DIR = PROJECT_ROOT / "gold_v2_dimension_load"
+GOLD_V2_PART_LOAD_DIR = PROJECT_ROOT / "gold_v2_part_load"
+GOLD_V2_PART_TREND_LOAD_DIR = PROJECT_ROOT / "gold_v2_part_trend_load"
+GOLD_V2_PART_SELLER_TREND_LOAD_DIR = PROJECT_ROOT / "gold_v2_part_seller_trend_load"
+GOLD_V2_COMMODITY_TREND_LOAD_DIR = PROJECT_ROOT / "gold_v2_commodity_trend_load"
+GOLD_V2_FILTER_OPTIONS_LOAD_DIR = PROJECT_ROOT / "gold_v2_filter_options_load"
+
+# Shared utilities directory
+SHARED_DIR = PROJECT_ROOT / "shared"
 
 # Dagster directories
 DAGSTER_HOME_DIR = PROJECT_ROOT / "dagster_home"
@@ -82,17 +96,28 @@ OUTPUT_BASE_DIR = Path(os.getenv("ETL_OUTPUT_DIR", str(PROJECT_ROOT / "data" / "
 BRONZE_PART_INGEST_OUTPUT = OUTPUT_BASE_DIR / "bronze_part_ingest"
 BRONZE_PART_PRICE_EVENTS_INGEST_OUTPUT = OUTPUT_BASE_DIR / "bronze_part_price_events_ingest"
 
-# Silver layer outputs
+# Silver layer outputs - Base
 SILVER_PARTS_DEDUPLICATED_OUTPUT = OUTPUT_BASE_DIR / "silver_parts_deduplicated"
 SILVER_PARTS_VALIDATED_OUTPUT = OUTPUT_BASE_DIR / "silver_parts_validated"
 SILVER_PART_PRICE_EVENTS_DEDUPLICATED_OUTPUT = OUTPUT_BASE_DIR / "silver_part_price_events_deduplicated"
 SILVER_PART_DIMENSIONS_OUTPUT = OUTPUT_BASE_DIR / "silver_part_dimensions"
 SILVER_PART_PRICE_EVENTS_CLEANSED_OUTPUT = OUTPUT_BASE_DIR / "silver_part_price_events_cleansed"
-SILVER_HOT_TREND_AGGREGATED_OUTPUT = OUTPUT_BASE_DIR / "silver_hot_trend_aggregated"
-SILVER_FILTER_OPTIONS_OUTPUT = OUTPUT_BASE_DIR / "silver_filter_options"
-SILVER_COMMODITY_TREND_AGGREGATED_OUTPUT = OUTPUT_BASE_DIR / "silver_commodity_trend_aggregated"
-SILVER_PART_TREND_AGGREGATED_OUTPUT = OUTPUT_BASE_DIR / "silver_part_trend_aggregated"
 SILVER_PARTS_ENRICHED_OUTPUT = OUTPUT_BASE_DIR / "parts_enriched"
+
+# Silver layer outputs - V2 (seller-level aggregation pipeline)
+SILVER_V2_PART_TRENDS_SELLER_SKU_WEEKLY_OUTPUT = OUTPUT_BASE_DIR / "silver_v2_part_trends_seller_sku_weekly"
+SILVER_V2_PART_TRENDS_SELLER_SKU_MONTHLY_OUTPUT = OUTPUT_BASE_DIR / "silver_v2_part_trends_seller_sku_monthly"
+SILVER_V2_PART_TRENDS_SELLER_SKU_WEEKLY_BACKFILLED_OUTPUT = OUTPUT_BASE_DIR / "silver_v2_part_trends_seller_sku_weekly_backfilled"
+SILVER_V2_PART_TRENDS_SELLER_SKU_MONTHLY_BACKFILLED_OUTPUT = OUTPUT_BASE_DIR / "silver_v2_part_trends_seller_sku_monthly_backfilled"
+SILVER_V2_PART_TRENDS_SELLER_WEEKLY_OUTPUT = OUTPUT_BASE_DIR / "silver_v2_part_trends_seller_weekly"
+SILVER_V2_PART_TRENDS_SELLER_MONTHLY_OUTPUT = OUTPUT_BASE_DIR / "silver_v2_part_trends_seller_monthly"
+SILVER_V2_PART_TRENDS_WEEKLY_OUTPUT = OUTPUT_BASE_DIR / "silver_v2_part_trends_weekly"
+SILVER_V2_PART_TRENDS_MONTHLY_OUTPUT = OUTPUT_BASE_DIR / "silver_v2_part_trends_monthly"
+SILVER_V2_COMMODITY_TRENDS_WEEKLY_OUTPUT = OUTPUT_BASE_DIR / "silver_v2_commodity_trends_weekly"
+SILVER_V2_COMMODITY_TRENDS_MONTHLY_OUTPUT = OUTPUT_BASE_DIR / "silver_v2_commodity_trends_monthly"
+
+# CSV staging directory for large PostgreSQL loads
+CSV_STAGING_DIR = OUTPUT_BASE_DIR / "csv_staging"
 
 # Log directory
 # Can be overridden with ETL_LOG_DIR environment variable
@@ -184,13 +209,23 @@ class SparkConfig:
             # Large dataset optimizations
             "spark.sql.adaptive.enabled": "true",
             "spark.sql.adaptive.coalescePartitions.enabled": "true",
-            "spark.sql.shuffle.partitions": "200",
+            "spark.sql.adaptive.skewJoin.enabled": "true",  # Handle skewed joins
+            "spark.sql.shuffle.partitions": "400",  # More partitions for 130M rows
             # Reduce memory pressure from broadcasts
             "spark.sql.autoBroadcastJoinThreshold": "10485760",  # 10MB
             # Enable compression to reduce memory usage
             "spark.rdd.compress": "true",
             "spark.shuffle.compress": "true",
             "spark.shuffle.spill.compress": "true",
+            # Window function memory optimizations
+            "spark.sql.windowExec.buffer.spill.threshold": "131072",  # Spill window buffers sooner
+            "spark.sql.files.maxPartitionBytes": "67108864",  # 64MB per partition
+            # Python worker settings for stability
+            "spark.python.worker.memory": "1g",
+            "spark.python.worker.reuse": "true",
+            # Disk spill settings
+            "spark.memory.offHeap.enabled": "true",
+            "spark.memory.offHeap.size": "4g",  # Off-heap for large datasets
         }
 
         # Additional Windows-specific configuration if HADOOP_HOME not set
@@ -235,6 +270,81 @@ class JobSettings:
     SCHEDULE_CRON = os.getenv("SCHEDULE_CRON", "10 13 * * *")
 
 # =============================================================================
+# V2 Backfill Configuration
+# =============================================================================
+
+class BackfillConfig:
+    """Configuration for V2 gap backfilling (forward-fill interpolation)"""
+
+    # Maximum gap sizes for backfilling
+    # Gaps larger than these will NOT be filled (prevents extrapolation too far)
+    MAX_GAP_SIZE_WEEKS = int(os.getenv("BACKFILL_MAX_GAP_WEEKS", "6"))
+    MAX_GAP_SIZE_MONTHS = int(os.getenv("BACKFILL_MAX_GAP_MONTHS", "3"))
+
+    # Enable/disable backfilling (useful for testing)
+    ENABLE_BACKFILLING = os.getenv("BACKFILL_ENABLED", "true").lower() == "true"
+
+    @classmethod
+    def get_config(cls) -> dict:
+        """Get backfill configuration as dictionary"""
+        return {
+            "max_gap_size_weeks": cls.MAX_GAP_SIZE_WEEKS,
+            "max_gap_size_months": cls.MAX_GAP_SIZE_MONTHS,
+            "enabled": cls.ENABLE_BACKFILLING,
+        }
+
+# =============================================================================
+# V2 PostgreSQL Load Configuration
+# =============================================================================
+
+class PostgresLoadConfig:
+    """Configuration for PostgreSQL loading strategies (V2)"""
+
+    # Row count threshold for switching from JDBC to CSV/COPY
+    # Datasets larger than this will use CSV export + PostgreSQL COPY
+    CSV_COPY_THRESHOLD_ROWS = int(os.getenv("CSV_COPY_THRESHOLD", "5000000"))  # 5M default for local
+
+    # Number of CSV partitions to create for export
+    CSV_PARTITION_COUNT = int(os.getenv("CSV_PARTITION_COUNT", "10"))
+
+    # Retention settings for weekly trend data (rolling window)
+    WEEKLY_RETENTION_WEEKS = int(os.getenv("WEEKLY_RETENTION_WEEKS", "26"))
+
+    # Batch size for JDBC writes
+    JDBC_BATCH_SIZE = int(os.getenv("JDBC_BATCH_SIZE", "10000"))
+
+    @classmethod
+    def get_config(cls) -> dict:
+        """Get PostgreSQL load configuration as dictionary"""
+        return {
+            "csv_copy_threshold_rows": cls.CSV_COPY_THRESHOLD_ROWS,
+            "csv_partition_count": cls.CSV_PARTITION_COUNT,
+            "weekly_retention_weeks": cls.WEEKLY_RETENTION_WEEKS,
+            "jdbc_batch_size": cls.JDBC_BATCH_SIZE,
+        }
+
+# =============================================================================
+# V2 Pipeline Feature Flags
+# =============================================================================
+
+class V2PipelineConfig:
+    """Feature flags for V2 pipeline (allows gradual rollout)"""
+
+    # Enable V2 pipeline (when False, uses V1 pipeline)
+    USE_V2_PIPELINE = os.getenv("USE_V2_PIPELINE", "true").lower() == "true"
+
+    # Enable V2 backfilling (can be disabled for testing)
+    USE_V2_BACKFILL = os.getenv("USE_V2_BACKFILL", "true").lower() == "true"
+
+    # Enable CSV/COPY loading for large datasets
+    USE_CSV_COPY_LOADING = os.getenv("USE_CSV_COPY_LOADING", "true").lower() == "true"
+
+    @classmethod
+    def is_v2_enabled(cls) -> bool:
+        """Check if V2 pipeline is enabled"""
+        return cls.USE_V2_PIPELINE
+
+# =============================================================================
 # Helper Functions
 # =============================================================================
 
@@ -265,11 +375,10 @@ def validate_config():
     if PostgresConfig.PASSWORD == "swdev":
         warnings.append("Using default database password. Set DB_PASSWORD environment variable for production.")
 
-    # Check project structure
+    # Check project structure - only check critical directories
     required_dirs = [
         BRONZE_PART_INGEST_DIR,
         DAGSTER_PROJECT_DIR,
-        GOLD_PART_LOAD_DIR,
     ]
 
     for dir_path in required_dirs:
@@ -293,12 +402,71 @@ def validate_config():
 # =============================================================================
 
 __all__ = [
+    # Core paths
     'PROJECT_ROOT',
     'OUTPUT_BASE_DIR',
     'LOG_BASE_DIR',
+    'SHARED_DIR',
+    'CSV_STAGING_DIR',
+
+    # Job directories - Bronze
+    'BRONZE_PART_INGEST_DIR',
+    'BRONZE_PART_PRICE_EVENTS_INGEST_DIR',
+
+    # Job directories - Silver Base
+    'SILVER_PART_DEDUPLICATION_DIR',
+    'SILVER_PART_VALIDATION_DIR',
+    'SILVER_PART_PRICE_EVENTS_DEDUPLICATION_DIR',
+    'SILVER_PART_DIMENSIONS_CREATION_DIR',
+    'SILVER_PART_PRICE_EVENTS_CLEANSE_DIR',
+
+    # Job directories - Silver V2
+    'SILVER_V2_SELLER_SKU_TREND_AGGREGATION_DIR',
+    'SILVER_V2_PART_SELLER_TREND_BACKFILL_DIR',
+    'SILVER_V2_PART_AGGREGATION_FROM_SELLER_DIR',
+    'SILVER_V2_COMMODITY_TREND_AGGREGATION_DIR',
+
+    # Job directories - Gold V2
+    'GOLD_V2_DIMENSION_LOAD_DIR',
+    'GOLD_V2_PART_LOAD_DIR',
+    'GOLD_V2_PART_TREND_LOAD_DIR',
+    'GOLD_V2_PART_SELLER_TREND_LOAD_DIR',
+    'GOLD_V2_COMMODITY_TREND_LOAD_DIR',
+    'GOLD_V2_FILTER_OPTIONS_LOAD_DIR',
+
+    # Output paths - Bronze
+    'BRONZE_PART_INGEST_OUTPUT',
+    'BRONZE_PART_PRICE_EVENTS_INGEST_OUTPUT',
+
+    # Output paths - Silver Base
+    'SILVER_PARTS_DEDUPLICATED_OUTPUT',
+    'SILVER_PARTS_VALIDATED_OUTPUT',
+    'SILVER_PART_PRICE_EVENTS_DEDUPLICATED_OUTPUT',
+    'SILVER_PART_DIMENSIONS_OUTPUT',
+    'SILVER_PART_PRICE_EVENTS_CLEANSED_OUTPUT',
+    'SILVER_PARTS_ENRICHED_OUTPUT',
+
+    # Output paths - Silver V2
+    'SILVER_V2_PART_TRENDS_SELLER_SKU_WEEKLY_OUTPUT',
+    'SILVER_V2_PART_TRENDS_SELLER_SKU_MONTHLY_OUTPUT',
+    'SILVER_V2_PART_TRENDS_SELLER_SKU_WEEKLY_BACKFILLED_OUTPUT',
+    'SILVER_V2_PART_TRENDS_SELLER_SKU_MONTHLY_BACKFILLED_OUTPUT',
+    'SILVER_V2_PART_TRENDS_SELLER_WEEKLY_OUTPUT',
+    'SILVER_V2_PART_TRENDS_SELLER_MONTHLY_OUTPUT',
+    'SILVER_V2_PART_TRENDS_WEEKLY_OUTPUT',
+    'SILVER_V2_PART_TRENDS_MONTHLY_OUTPUT',
+    'SILVER_V2_COMMODITY_TRENDS_WEEKLY_OUTPUT',
+    'SILVER_V2_COMMODITY_TRENDS_MONTHLY_OUTPUT',
+
+    # Configuration classes
     'PostgresConfig',
     'SparkConfig',
     'JobSettings',
+    'BackfillConfig',
+    'PostgresLoadConfig',
+    'V2PipelineConfig',
+
+    # Helper functions
     'ensure_directory',
     'get_job_script_path',
     'validate_config',

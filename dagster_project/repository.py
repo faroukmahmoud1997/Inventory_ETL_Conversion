@@ -1,3 +1,29 @@
+"""
+Dagster Repository for ETL V2 Pipeline
+
+This module defines the Dagster jobs, sensors, and schedules for the V2 ETL pipeline.
+The pipeline processes parts and price events through Bronze → Silver → Gold layers.
+
+Job Order (17 jobs total):
+01. bronze_part_ingest
+02. bronze_part_price_events_ingest
+03. silver_part_deduplication
+04. silver_part_validation
+05. silver_part_price_events_deduplication
+06. silver_part_dimensions_creation
+07. silver_part_price_events_cleanse
+08. silver_v2_seller_sku_trend_aggregation
+09. silver_v2_part_seller_trend_backfill
+10. silver_v2_part_aggregation_from_seller
+11. silver_v2_commodity_trend_aggregation
+12. gold_v2_dimension_load
+13. gold_v2_part_load
+14. gold_v2_part_trend_load
+15. gold_v2_part_seller_trend_load
+16. gold_v2_commodity_trend_load
+17. gold_v2_filter_options_load
+"""
+
 import os
 import sys
 import logging
@@ -36,22 +62,28 @@ from dagster import (
 import subprocess
 from config import (
     get_job_script_path,
+    # Bronze Layer
     BRONZE_PART_INGEST_DIR,
     BRONZE_PART_PRICE_EVENTS_INGEST_DIR,
+    # Silver Layer - Base
     SILVER_PART_DEDUPLICATION_DIR,
     SILVER_PART_VALIDATION_DIR,
     SILVER_PART_PRICE_EVENTS_DEDUPLICATION_DIR,
     SILVER_PART_DIMENSIONS_CREATION_DIR,
     SILVER_PART_PRICE_EVENTS_CLEANSE_DIR,
-    SILVER_HOT_TREND_AGGREGATION_DIR,
-    SILVER_FILTER_OPTIONS_CREATION_DIR,
-    SILVER_COMMODITY_TREND_AGGREGATION_DIR,
-    SILVER_PART_TREND_AGGREGATION_DIR,
-    GOLD_COMMODITY_TREND_LOAD_DIR,
-    GOLD_DIMENSION_LOAD_DIR,
-    GOLD_FILTER_OPTIONS_LOAD_DIR,
-    GOLD_PART_LOAD_DIR,
-    GOLD_PART_TREND_LOAD_DIR,
+    # Silver Layer - V2
+    SILVER_V2_SELLER_SKU_TREND_AGGREGATION_DIR,
+    SILVER_V2_PART_SELLER_TREND_BACKFILL_DIR,
+    SILVER_V2_PART_AGGREGATION_FROM_SELLER_DIR,
+    SILVER_V2_COMMODITY_TREND_AGGREGATION_DIR,
+    # Gold Layer - V2
+    GOLD_V2_DIMENSION_LOAD_DIR,
+    GOLD_V2_PART_LOAD_DIR,
+    GOLD_V2_PART_TREND_LOAD_DIR,
+    GOLD_V2_PART_SELLER_TREND_LOAD_DIR,
+    GOLD_V2_COMMODITY_TREND_LOAD_DIR,
+    GOLD_V2_FILTER_OPTIONS_LOAD_DIR,
+    # Config
     JobSettings,
 )
 
@@ -59,14 +91,6 @@ from config import (
 # ----------------------------------------------------------------------------
 # Helper to run Python scripts
 # ----------------------------------------------------------------------------
-# def run_script(path: str):
-#     result = subprocess.run(["python", path], capture_output=True, text=True)
-#     if result.returncode != 0:
-#         raise Exception(f"Script failed: {path}\n{result.stderr}")
-#     print(f"✅ Completed: {path}")
-
-
-
 def run_script(path: str):
     python_exe = sys.executable  # use the exact Python interpreter Dagster is running with
 
@@ -94,158 +118,206 @@ def run_script(path: str):
     )
 
     if result.returncode != 0:
-        print(f"❌ Script failed: {path}\n{result.stderr}")
+        print(f"Script failed: {path}\n{result.stderr}")
         raise Exception(f"Script failed: {path}\n{result.stderr}")
     else:
-        print(f"✅ Successfully ran script: {path}")
+        print(f"Successfully ran script: {path}")
         print(result.stdout)
 
 
 # ----------------------------------------------------------------------------
-# 1️⃣ Bronze Layer
+# Bronze Layer (2 jobs)
 # ----------------------------------------------------------------------------
 @op
-def bronze_part_ingest_op(): run_script(get_job_script_path(BRONZE_PART_INGEST_DIR))
+def bronze_part_ingest_op():
+    run_script(get_job_script_path(BRONZE_PART_INGEST_DIR))
 
-@job(name="01_bronze_part_ingest_job")
+
+@job(name="01_bronze_part_ingest")
 def bronze_part_ingest_job():
     bronze_part_ingest_op()
 
 
 @op
-def bronze_part_price_events_ingest_op(): run_script(get_job_script_path(BRONZE_PART_PRICE_EVENTS_INGEST_DIR))
+def bronze_part_price_events_ingest_op():
+    run_script(get_job_script_path(BRONZE_PART_PRICE_EVENTS_INGEST_DIR))
 
-@job(name="02_bronze_part_price_events_ingest_job")
+
+@job(name="02_bronze_part_price_events_ingest")
 def bronze_part_price_events_ingest_job():
     bronze_part_price_events_ingest_op()
 
 
 # ----------------------------------------------------------------------------
-# 2️⃣ Silver Layer
+# Silver Layer - Base (5 jobs)
 # ----------------------------------------------------------------------------
 @op
-def silver_part_deduplication_op(): run_script(get_job_script_path(SILVER_PART_DEDUPLICATION_DIR))
+def silver_part_deduplication_op():
+    run_script(get_job_script_path(SILVER_PART_DEDUPLICATION_DIR))
 
-@job(name="03_silver_part_deduplication_job")
+
+@job(name="03_silver_part_deduplication")
 def silver_part_deduplication_job():
     silver_part_deduplication_op()
 
 
 @op
-def silver_part_validation_op(): run_script(get_job_script_path(SILVER_PART_VALIDATION_DIR))
+def silver_part_validation_op():
+    run_script(get_job_script_path(SILVER_PART_VALIDATION_DIR))
 
-@job(name="04_silver_part_validation_job")
+
+@job(name="04_silver_part_validation")
 def silver_part_validation_job():
     silver_part_validation_op()
 
 
 @op
-def silver_part_price_events_deduplication_op(): run_script(get_job_script_path(SILVER_PART_PRICE_EVENTS_DEDUPLICATION_DIR))
+def silver_part_price_events_deduplication_op():
+    run_script(get_job_script_path(SILVER_PART_PRICE_EVENTS_DEDUPLICATION_DIR))
 
-@job(name="05_silver_part_price_events_deduplication_job")
+
+@job(name="05_silver_part_price_events_deduplication")
 def silver_part_price_events_deduplication_job():
     silver_part_price_events_deduplication_op()
 
 
 @op
-def silver_part_dimensions_creation_op(): run_script(get_job_script_path(SILVER_PART_DIMENSIONS_CREATION_DIR))
+def silver_part_dimensions_creation_op():
+    run_script(get_job_script_path(SILVER_PART_DIMENSIONS_CREATION_DIR))
 
-@job(name="06_silver_part_dimensions_creation_job")
+
+@job(name="06_silver_part_dimensions_creation")
 def silver_part_dimensions_creation_job():
     silver_part_dimensions_creation_op()
 
 
 @op
-def silver_part_price_events_cleanse_op(): run_script(get_job_script_path(SILVER_PART_PRICE_EVENTS_CLEANSE_DIR))
+def silver_part_price_events_cleanse_op():
+    run_script(get_job_script_path(SILVER_PART_PRICE_EVENTS_CLEANSE_DIR))
 
-@job(name="07_silver_part_price_events_cleanse_job")
+
+@job(name="07_silver_part_price_events_cleanse")
 def silver_part_price_events_cleanse_job():
     silver_part_price_events_cleanse_op()
 
 
+# ----------------------------------------------------------------------------
+# Silver Layer - V2 Aggregation (4 jobs)
+# ----------------------------------------------------------------------------
 @op
-def silver_hot_trend_aggregation_op(): run_script(get_job_script_path(SILVER_HOT_TREND_AGGREGATION_DIR))
-
-@job(name="08_silver_hot_trend_aggregation_job")
-def silver_hot_trend_aggregation_job():
-    silver_hot_trend_aggregation_op()
+def silver_v2_seller_sku_trend_aggregation_op():
+    run_script(get_job_script_path(SILVER_V2_SELLER_SKU_TREND_AGGREGATION_DIR))
 
 
-@op
-def silver_filter_options_creation_op(): run_script(get_job_script_path(SILVER_FILTER_OPTIONS_CREATION_DIR))
-
-@job(name="09_silver_filter_options_creation_job")
-def silver_filter_options_creation_job():
-    silver_filter_options_creation_op()
+@job(name="08_silver_v2_seller_sku_trend_aggregation")
+def silver_v2_seller_sku_trend_aggregation_job():
+    silver_v2_seller_sku_trend_aggregation_op()
 
 
 @op
-def silver_commodity_trend_aggregation_op(): run_script(get_job_script_path(SILVER_COMMODITY_TREND_AGGREGATION_DIR))
+def silver_v2_part_seller_trend_backfill_op():
+    run_script(get_job_script_path(SILVER_V2_PART_SELLER_TREND_BACKFILL_DIR))
 
-@job(name="10_silver_commodity_trend_aggregation_job")
-def silver_commodity_trend_aggregation_job():
-    silver_commodity_trend_aggregation_op()
+
+@job(name="09_silver_v2_part_seller_trend_backfill")
+def silver_v2_part_seller_trend_backfill_job():
+    silver_v2_part_seller_trend_backfill_op()
 
 
 @op
-def silver_part_trend_aggregation_op(): run_script(get_job_script_path(SILVER_PART_TREND_AGGREGATION_DIR))
+def silver_v2_part_aggregation_from_seller_op():
+    run_script(get_job_script_path(SILVER_V2_PART_AGGREGATION_FROM_SELLER_DIR))
 
-@job(name="11_silver_part_trend_aggregation_job")
-def silver_part_trend_aggregation_job():
-    silver_part_trend_aggregation_op()
+
+@job(name="10_silver_v2_part_aggregation_from_seller")
+def silver_v2_part_aggregation_from_seller_job():
+    silver_v2_part_aggregation_from_seller_op()
+
+
+@op
+def silver_v2_commodity_trend_aggregation_op():
+    run_script(get_job_script_path(SILVER_V2_COMMODITY_TREND_AGGREGATION_DIR))
+
+
+@job(name="11_silver_v2_commodity_trend_aggregation")
+def silver_v2_commodity_trend_aggregation_job():
+    silver_v2_commodity_trend_aggregation_op()
 
 
 # ----------------------------------------------------------------------------
-# 3️⃣ Gold Layer
+# Gold Layer - V2 (6 jobs)
 # ----------------------------------------------------------------------------
 @op
-def gold_commodity_trend_load_op(): run_script(get_job_script_path(GOLD_COMMODITY_TREND_LOAD_DIR))
-
-@job(name="12_gold_commodity_trend_load_job")
-def gold_commodity_trend_load_job():
-    gold_commodity_trend_load_op()
+def gold_v2_dimension_load_op():
+    run_script(get_job_script_path(GOLD_V2_DIMENSION_LOAD_DIR))
 
 
-@op
-def gold_dimension_load_op(): run_script(get_job_script_path(GOLD_DIMENSION_LOAD_DIR))
-
-@job(name="13_gold_dimension_load_job")
-def gold_dimension_load_job():
-    gold_dimension_load_op()
+@job(name="12_gold_v2_dimension_load")
+def gold_v2_dimension_load_job():
+    gold_v2_dimension_load_op()
 
 
 @op
-def gold_filter_options_load_op(): run_script(get_job_script_path(GOLD_FILTER_OPTIONS_LOAD_DIR))
-
-@job(name="14_gold_filter_options_load_job")
-def gold_filter_options_load_job():
-    gold_filter_options_load_op()
+def gold_v2_part_load_op():
+    run_script(get_job_script_path(GOLD_V2_PART_LOAD_DIR))
 
 
-@op
-def gold_part_load_op(): run_script(get_job_script_path(GOLD_PART_LOAD_DIR))
-
-@job(name="15_gold_part_load_job")
-def gold_part_load_job():
-    gold_part_load_op()
+@job(name="13_gold_v2_part_load")
+def gold_v2_part_load_job():
+    gold_v2_part_load_op()
 
 
 @op
-def gold_part_trend_load_op(): run_script(get_job_script_path(GOLD_PART_TREND_LOAD_DIR))
+def gold_v2_part_trend_load_op():
+    run_script(get_job_script_path(GOLD_V2_PART_TREND_LOAD_DIR))
 
-@job(name="16_gold_part_trend_load_job")
-def gold_part_trend_load_job():
-    gold_part_trend_load_op()
+
+@job(name="14_gold_v2_part_trend_load")
+def gold_v2_part_trend_load_job():
+    gold_v2_part_trend_load_op()
+
+
+@op
+def gold_v2_part_seller_trend_load_op():
+    run_script(get_job_script_path(GOLD_V2_PART_SELLER_TREND_LOAD_DIR))
+
+
+@job(name="15_gold_v2_part_seller_trend_load")
+def gold_v2_part_seller_trend_load_job():
+    gold_v2_part_seller_trend_load_op()
+
+
+@op
+def gold_v2_commodity_trend_load_op():
+    run_script(get_job_script_path(GOLD_V2_COMMODITY_TREND_LOAD_DIR))
+
+
+@job(name="16_gold_v2_commodity_trend_load")
+def gold_v2_commodity_trend_load_job():
+    gold_v2_commodity_trend_load_op()
+
+
+@op
+def gold_v2_filter_options_load_op():
+    run_script(get_job_script_path(GOLD_V2_FILTER_OPTIONS_LOAD_DIR))
+
+
+@job(name="17_gold_v2_filter_options_load")
+def gold_v2_filter_options_load_job():
+    gold_v2_filter_options_load_op()
 
 
 # ----------------------------------------------------------------------------
-# 🔁 Sensors (Chaining Sequential Execution)
+# Sensors (Sequential Job Chaining)
 # ----------------------------------------------------------------------------
 def make_success_sensor(prev_job: str, next_job):
+    """
+    Create a sensor that triggers next_job when prev_job completes successfully.
+    """
     @sensor(
         job=next_job,
         name=f"trigger_{next_job.name}_after_{prev_job}",
-        default_status=DefaultSensorStatus.RUNNING,
+        default_status=DefaultSensorStatus.STOPPED,
     )
     def _sensor(context: SensorEvaluationContext):
         # Use debug level for routine status checks to reduce log noise
@@ -274,7 +346,7 @@ def make_success_sensor(prev_job: str, next_job):
 
         if status == "SUCCESS":
             # Only log at INFO level when actually triggering
-            context.log.info(f"✓ Triggering {next_job.name} after successful {prev_job}")
+            context.log.info(f"Triggering {next_job.name} after successful {prev_job}")
             yield RunRequest(run_key=f"{prev_job}_{last_run.run_id}", run_config={})
         else:
             # Debug level for waiting status
@@ -283,83 +355,89 @@ def make_success_sensor(prev_job: str, next_job):
     return _sensor
 
 
-# Sequential chain of sensors
-after_bronze_ingest = make_success_sensor("01_bronze_part_ingest_job", bronze_part_price_events_ingest_job)
-after_bronze_price = make_success_sensor("02_bronze_part_price_events_ingest_job", silver_part_deduplication_job)
-after_silver_dedupe = make_success_sensor("03_silver_part_deduplication_job", silver_part_validation_job)
-after_silver_validate = make_success_sensor("04_silver_part_validation_job", silver_part_price_events_deduplication_job)
-after_price_dedupe = make_success_sensor("05_silver_part_price_events_deduplication_job", silver_part_dimensions_creation_job)
-after_dimensions = make_success_sensor("06_silver_part_dimensions_creation_job", silver_part_price_events_cleanse_job)
-after_cleanse = make_success_sensor("07_silver_part_price_events_cleanse_job", silver_hot_trend_aggregation_job)
-after_hot_trend = make_success_sensor("08_silver_hot_trend_aggregation_job", silver_filter_options_creation_job)
-after_filter_creation = make_success_sensor("09_silver_filter_options_creation_job", silver_commodity_trend_aggregation_job)
-after_commodity_agg = make_success_sensor("10_silver_commodity_trend_aggregation_job", silver_part_trend_aggregation_job)
-after_trend_agg = make_success_sensor("11_silver_part_trend_aggregation_job", gold_commodity_trend_load_job)
-after_gold_commodity = make_success_sensor("12_gold_commodity_trend_load_job", gold_dimension_load_job)
-after_gold_dimension = make_success_sensor("13_gold_dimension_load_job", gold_filter_options_load_job)
-after_gold_filter = make_success_sensor("14_gold_filter_options_load_job", gold_part_load_job)
-after_gold_part = make_success_sensor("15_gold_part_load_job", gold_part_trend_load_job)
+# Sequential chain of sensors - V2 Pipeline
+# Bronze → Silver Base
+sensor_02_after_01 = make_success_sensor("01_bronze_part_ingest", bronze_part_price_events_ingest_job)
+sensor_03_after_02 = make_success_sensor("02_bronze_part_price_events_ingest", silver_part_deduplication_job)
+
+# Silver Base chain
+sensor_04_after_03 = make_success_sensor("03_silver_part_deduplication", silver_part_validation_job)
+sensor_05_after_04 = make_success_sensor("04_silver_part_validation", silver_part_price_events_deduplication_job)
+sensor_06_after_05 = make_success_sensor("05_silver_part_price_events_deduplication", silver_part_dimensions_creation_job)
+sensor_07_after_06 = make_success_sensor("06_silver_part_dimensions_creation", silver_part_price_events_cleanse_job)
+
+# Silver V2 chain
+sensor_08_after_07 = make_success_sensor("07_silver_part_price_events_cleanse", silver_v2_seller_sku_trend_aggregation_job)
+sensor_09_after_08 = make_success_sensor("08_silver_v2_seller_sku_trend_aggregation", silver_v2_part_seller_trend_backfill_job)
+sensor_10_after_09 = make_success_sensor("09_silver_v2_part_seller_trend_backfill", silver_v2_part_aggregation_from_seller_job)
+sensor_11_after_10 = make_success_sensor("10_silver_v2_part_aggregation_from_seller", silver_v2_commodity_trend_aggregation_job)
+
+# Gold V2 chain
+sensor_12_after_11 = make_success_sensor("11_silver_v2_commodity_trend_aggregation", gold_v2_dimension_load_job)
+sensor_13_after_12 = make_success_sensor("12_gold_v2_dimension_load", gold_v2_part_load_job)
+sensor_14_after_13 = make_success_sensor("13_gold_v2_part_load", gold_v2_part_trend_load_job)
+sensor_15_after_14 = make_success_sensor("14_gold_v2_part_trend_load", gold_v2_part_seller_trend_load_job)
+sensor_16_after_15 = make_success_sensor("15_gold_v2_part_seller_trend_load", gold_v2_commodity_trend_load_job)
+sensor_17_after_16 = make_success_sensor("16_gold_v2_commodity_trend_load", gold_v2_filter_options_load_job)
 
 
 # ----------------------------------------------------------------------------
-# 🕒 Schedule: Start first job daily at 4:00 PM Egypt time
+# Schedule: Start first job daily
 # ----------------------------------------------------------------------------
-
 daily_bronze_schedule = ScheduleDefinition(
     job=bronze_part_ingest_job,
     cron_schedule=JobSettings.SCHEDULE_CRON,
     execution_timezone=JobSettings.SCHEDULE_TIMEZONE,
-    default_status=DefaultScheduleStatus.RUNNING,
-    run_config={},  # optional but explicit
-    description="Start the first job in the ETL chain automatically each day at 4 PM Cairo time.",
+    default_status=DefaultScheduleStatus.STOPPED,
+    run_config={},
+    description="Start the ETL V2 pipeline daily. Triggers job 01, which chains through all 17 jobs.",
 )
-# daily_bronze_schedule = ScheduleDefinition(
-#     job=bronze_part_ingest_job,
-#     cron_schedule="*/2 * * * *",  # runs every 2 minutes temporarily
-#     execution_timezone="Africa/Cairo",
-#     default_status=DefaultScheduleStatus.RUNNING,
-# )
-
 
 
 # ----------------------------------------------------------------------------
-# ✅ Register all definitions
+# Register all definitions
 # ----------------------------------------------------------------------------
 defs = Definitions(
     jobs=[
+        # Bronze Layer
         bronze_part_ingest_job,
         bronze_part_price_events_ingest_job,
+        # Silver Layer - Base
         silver_part_deduplication_job,
         silver_part_validation_job,
         silver_part_price_events_deduplication_job,
         silver_part_dimensions_creation_job,
         silver_part_price_events_cleanse_job,
-        silver_hot_trend_aggregation_job,
-        silver_filter_options_creation_job,
-        silver_commodity_trend_aggregation_job,
-        silver_part_trend_aggregation_job,
-        gold_commodity_trend_load_job,
-        gold_dimension_load_job,
-        gold_filter_options_load_job,
-        gold_part_load_job,
-        gold_part_trend_load_job,
+        # Silver Layer - V2
+        silver_v2_seller_sku_trend_aggregation_job,
+        silver_v2_part_seller_trend_backfill_job,
+        silver_v2_part_aggregation_from_seller_job,
+        silver_v2_commodity_trend_aggregation_job,
+        # Gold Layer - V2
+        gold_v2_dimension_load_job,
+        gold_v2_part_load_job,
+        gold_v2_part_trend_load_job,
+        gold_v2_part_seller_trend_load_job,
+        gold_v2_commodity_trend_load_job,
+        gold_v2_filter_options_load_job,
     ],
     schedules=[daily_bronze_schedule],
     sensors=[
-        after_bronze_ingest,
-        after_bronze_price,
-        after_silver_dedupe,
-        after_silver_validate,
-        after_price_dedupe,
-        after_dimensions,
-        after_cleanse,
-        after_hot_trend,
-        after_filter_creation,
-        after_commodity_agg,
-        after_trend_agg,
-        after_gold_commodity,
-        after_gold_dimension,
-        after_gold_filter,
-        after_gold_part,
+        sensor_02_after_01,
+        sensor_03_after_02,
+        sensor_04_after_03,
+        sensor_05_after_04,
+        sensor_06_after_05,
+        sensor_07_after_06,
+        sensor_08_after_07,
+        sensor_09_after_08,
+        sensor_10_after_09,
+        sensor_11_after_10,
+        sensor_12_after_11,
+        sensor_13_after_12,
+        sensor_14_after_13,
+        sensor_15_after_14,
+        sensor_16_after_15,
+        sensor_17_after_16,
     ],
 )
