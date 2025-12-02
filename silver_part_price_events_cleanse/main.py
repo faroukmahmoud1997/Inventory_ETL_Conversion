@@ -6,6 +6,11 @@ from pathlib import Path
 from datetime import datetime
 from pyspark.sql import SparkSession, DataFrame, functions as F
 
+# Add project root to path to import config
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from config import ensure_directory, SILVER_PART_PRICE_EVENTS_DEDUPLICATED_OUTPUT, SILVER_PART_PRICE_EVENTS_CLEANSED_OUTPUT
+from common_utils import create_spark_session
+
 # =========================
 # Logging setup
 # =========================
@@ -26,8 +31,8 @@ logger.addHandler(fh)
 # =========================
 JOBS_ROOT = Path.cwd().parent
 
-INPUT_PATH = r"D:/ETL_Parquet_Output/silver_part_price_events_deduplication"
-OUTPUT_PATH = r"D:/ETL_Parquet_Output/price_events_cleaned"
+INPUT_PATH = str(SILVER_PART_PRICE_EVENTS_DEDUPLICATED_OUTPUT)
+OUTPUT_PATH = str(SILVER_PART_PRICE_EVENTS_CLEANSED_OUTPUT)
 
 SOURCE_SYSTEM = "silver_price_events_deduplicated"
 RUN_ID = "latest"
@@ -126,15 +131,7 @@ def augment_data(df: DataFrame, source_system: str, run_id: str) -> DataFrame:
 def main():
     spark = None
     try:
-        spark = (
-            SparkSession.builder
-            .appName("silver_part_price_events_cleanse")
-            .master("local[*]")
-            .config("spark.network.timeout", "120s")
-            .config("spark.executor.heartbeatInterval", "10s")
-            .config("spark.local.dir", r"D:\spark-tmp")
-            .getOrCreate()
-        )
+        spark = create_spark_session("silver_part_price_events_cleanse")
 
         logger.info("Starting job: silver_part_price_events_cleanse")
         logger.info(f"Spark {spark.version}")
@@ -161,6 +158,7 @@ def main():
         df_aug = augment_data(df_flagged, SOURCE_SYSTEM, RUN_ID)
 
         logger.info(f"Writing cleansed data to: {OUTPUT_PATH}")
+        ensure_directory(SILVER_PART_PRICE_EVENTS_CLEANSED_OUTPUT)
         df_aug.write.mode(WRITE_MODE).parquet(OUTPUT_PATH)
         logger.info(f"Job completed successfully: {OUTPUT_PATH}")
 

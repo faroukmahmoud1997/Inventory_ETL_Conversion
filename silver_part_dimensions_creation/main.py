@@ -9,6 +9,11 @@ from pyspark.sql import SparkSession, DataFrame
 from pyspark.sql import functions as F
 from pyspark.sql.window import Window
 
+# Add project root to path to import config
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from config import ensure_directory, SILVER_PARTS_VALIDATED_OUTPUT, SILVER_PART_DIMENSIONS_OUTPUT, SILVER_PARTS_ENRICHED_OUTPUT
+from common_utils import create_spark_session
+
 # =============================
 # Logging
 # =============================
@@ -30,17 +35,17 @@ logger.addHandler(file_handler)
 # =============================
 JOB_NAME = "silver_parts_dimension_builder"
 
-INPUT_DIR = r"D:/ETL_Parquet_Output/silver_parts_validated"
+INPUT_DIR = str(SILVER_PARTS_VALIDATED_OUTPUT)
 
 # Dimension outputs
-OUT_DIM_GRADE         = r"D:/ETL_Parquet_Output/dim_grade"
-OUT_DIM_PACKAGE       = r"D:/ETL_Parquet_Output/dim_package"
-OUT_DIM_MANUFACTURER  = r"D:/ETL_Parquet_Output/dim_manufacturer"
-OUT_DIM_PL            = r"D:/ETL_Parquet_Output/dim_pl"
-OUT_DIM_COMMODITY     = r"D:/ETL_Parquet_Output/dim_commodity"
+OUT_DIM_GRADE         = str(SILVER_PART_DIMENSIONS_OUTPUT / "dim_grade")
+OUT_DIM_PACKAGE       = str(SILVER_PART_DIMENSIONS_OUTPUT / "dim_package")
+OUT_DIM_MANUFACTURER  = str(SILVER_PART_DIMENSIONS_OUTPUT / "dim_manufacturer")
+OUT_DIM_PL            = str(SILVER_PART_DIMENSIONS_OUTPUT / "dim_pl")
+OUT_DIM_COMMODITY     = str(SILVER_PART_DIMENSIONS_OUTPUT / "dim_commodity")
 
 # Enriched fact output
-OUT_PARTS_ENRICHED    = r"D:/ETL_Parquet_Output/parts_enriched"
+OUT_PARTS_ENRICHED    = str(SILVER_PARTS_ENRICHED_OUTPUT)
 
 # Dimension config (source column name in parts & FK column name)
 DIMENSION_CONFIG = {
@@ -290,13 +295,7 @@ def augment_data(df: DataFrame, source_system: str, run_id: str = None) -> DataF
 def main():
     spark = None
     try:
-        spark = (SparkSession.builder
-                 .appName(JOB_NAME)
-                 .master("local[*]")
-                 .config("spark.network.timeout", "120s")
-                 .config("spark.executor.heartbeatInterval", "10s")
-                 .config("spark.local.dir", r"D:\spark-tmp")
-                 .getOrCreate())
+        spark = create_spark_session(JOB_NAME)
 
         logger.info(f"🚀 Starting job: {JOB_NAME} | Spark {spark.version}")
         logger.info(f"📁 Input directory: {INPUT_DIR}")
@@ -332,22 +331,22 @@ def main():
         final_parts_aug = augment_data(final_parts, "silver_parts_validated", "latest")
 
         # 6) Write outputs
-        os.makedirs(OUT_PARTS_ENRICHED, exist_ok=True)
+        ensure_directory(SILVER_PARTS_ENRICHED_OUTPUT)
         final_parts_aug.write.mode("overwrite").parquet(OUT_PARTS_ENRICHED)
 
-        os.makedirs(OUT_DIM_GRADE, exist_ok=True)
+        ensure_directory(SILVER_PART_DIMENSIONS_OUTPUT / "dim_grade")
         dims["grade"].write.mode("overwrite").parquet(OUT_DIM_GRADE)
 
-        os.makedirs(OUT_DIM_PACKAGE, exist_ok=True)
+        ensure_directory(SILVER_PART_DIMENSIONS_OUTPUT / "dim_package")
         dims["package"].write.mode("overwrite").parquet(OUT_DIM_PACKAGE)
 
-        os.makedirs(OUT_DIM_MANUFACTURER, exist_ok=True)
+        ensure_directory(SILVER_PART_DIMENSIONS_OUTPUT / "dim_manufacturer")
         dims["manufacturer"].write.mode("overwrite").parquet(OUT_DIM_MANUFACTURER)
 
-        os.makedirs(OUT_DIM_PL, exist_ok=True)
+        ensure_directory(SILVER_PART_DIMENSIONS_OUTPUT / "dim_pl")
         dims["pl"].write.mode("overwrite").parquet(OUT_DIM_PL)
 
-        os.makedirs(OUT_DIM_COMMODITY, exist_ok=True)
+        ensure_directory(SILVER_PART_DIMENSIONS_OUTPUT / "dim_commodity")
         dims["commodity"].write.mode("overwrite").parquet(OUT_DIM_COMMODITY)
 
         logger.info("✅ Job completed successfully!")
