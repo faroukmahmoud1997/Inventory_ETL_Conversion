@@ -433,6 +433,7 @@ def apply_retention_policy(
     table_name: str,
     schema_name: str = None,
     retention_weeks: int = None,
+    date_col: str = None,
     year_col: str = "year",
     week_col: str = "week_number"
 ) -> int:
@@ -445,8 +446,9 @@ def apply_retention_policy(
         table_name: Target table name
         schema_name: Target schema (default: from config)
         retention_weeks: Number of weeks to retain (default: from config)
-        year_col: Name of year column
-        week_col: Name of week number column
+        date_col: Name of DATE column (if provided, uses simple date comparison)
+        year_col: Name of year column (used only if date_col is None)
+        week_col: Name of week number column (used only if date_col is None)
 
     Returns:
         Number of rows deleted
@@ -470,21 +472,32 @@ def apply_retention_policy(
 
         # Calculate cutoff date
         cutoff_date = datetime.now() - timedelta(weeks=retention_weeks)
-        cutoff_year = cutoff_date.isocalendar()[0]
-        cutoff_week = cutoff_date.isocalendar()[1]
 
-        # Delete old data
-        delete_query = sql.SQL("""
-            DELETE FROM {table}
-            WHERE ({year_col} < %s)
-               OR ({year_col} = %s AND {week_col} < %s)
-        """).format(
-            table=sql.Identifier(schema_name, table_name),
-            year_col=sql.Identifier(year_col),
-            week_col=sql.Identifier(week_col)
-        )
+        if date_col:
+            # Use simple date comparison for DATE column
+            delete_query = sql.SQL("""
+                DELETE FROM {table}
+                WHERE {date_col} < %s
+            """).format(
+                table=sql.Identifier(schema_name, table_name),
+                date_col=sql.Identifier(date_col)
+            )
+            cursor.execute(delete_query, (cutoff_date.date(),))
+        else:
+            # Use year/week comparison for separate columns
+            cutoff_year = cutoff_date.isocalendar()[0]
+            cutoff_week = cutoff_date.isocalendar()[1]
 
-        cursor.execute(delete_query, (cutoff_year, cutoff_year, cutoff_week))
+            delete_query = sql.SQL("""
+                DELETE FROM {table}
+                WHERE ({year_col} < %s)
+                   OR ({year_col} = %s AND {week_col} < %s)
+            """).format(
+                table=sql.Identifier(schema_name, table_name),
+                year_col=sql.Identifier(year_col),
+                week_col=sql.Identifier(week_col)
+            )
+            cursor.execute(delete_query, (cutoff_year, cutoff_year, cutoff_week))
         deleted_count = cursor.rowcount
 
         conn.commit()

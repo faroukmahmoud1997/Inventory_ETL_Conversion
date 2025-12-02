@@ -316,7 +316,8 @@ def load_weekly_trends(spark: SparkSession, parts_enriched: DataFrame) -> int:
         deleted = apply_retention_policy(
             table_name=WEEKLY_TABLE,
             schema_name=PostgresConfig.SCHEMA,
-            retention_weeks=PostgresLoadConfig.WEEKLY_RETENTION_WEEKS
+            retention_weeks=PostgresLoadConfig.WEEKLY_RETENTION_WEEKS,
+            date_col="week"
         )
         if deleted > 0:
             logger.info(f"Retention: Deleted {deleted:,} old weekly records")
